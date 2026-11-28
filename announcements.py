@@ -9,12 +9,10 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Blacklist improvements**\n"
-    "• `v!blacklist <user|userid> [reason]` can now save a reason, and `v!blist` shows "
-    "the reason beside each user.\n"
-    "• Added `v!unblacklist <user|userid>` to remove users from the blacklist.\n"
-    "• Blacklisted users are only warned when they try to use a Vivillon `v!` command, "
-    "not when they send normal messages."
+    "**Quest pings and recognition**\n"
+    "• Added Pokopia to `v!qp` and `/qp`. Chef Dente, Smearguru, Peakychu, "
+    "Mosslax, Prof Tangrowth, and DJ Rotom now ping only for Pokopia.\n"
+    "• Updated Blipbug recognition using the newly added spawn images."
 )
 
 

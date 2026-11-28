@@ -90,6 +90,15 @@ REGIONS = {
     "Paldea": "Paldean ",
     "Kitakami": None,
     "Paradox": None,
+    "Pokopia": None,
+}
+POKOPIA_FORMS = {
+    "Chef Dente",
+    "Smearguru",
+    "Peakychu",
+    "Mosslax",
+    "Prof Tangrowth",
+    "DJ Rotom",
 }
 QUEST_ORIGIN_RANGES = (
     (1, 151, "Kanto"),
@@ -3090,6 +3099,8 @@ class PokéTwoNamingBot(commands.Cog):
 
     def _get_pokemon_regions(self, pokemon_name: str) -> list[str]:
         """Return the species' origin and applicable form or quest categories."""
+        if pokemon_name in POKOPIA_FORMS:
+            return ["Pokopia"]
         species_id = self.pokemon_species[pokemon_name]
         if species_id == "MissingNo":
             return []

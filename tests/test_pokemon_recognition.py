@@ -130,6 +130,17 @@ class PokemonRecognitionTests(unittest.TestCase):
 
 
 class SpawnImageRecognitionTests(unittest.TestCase):
+    def test_reported_blipbug_spawn_images(self):
+        source = Path("pokemon_images/training_data/Blipbug")
+        examples = (source / "image copy.png", source / "image copy 2.png")
+        if not all(path.exists() for path in examples):
+            self.skipTest("Reported Blipbug spawn images are not available")
+        recognizer = PokemonImageRecognizer()
+        for path in examples:
+            with self.subTest(path=path), Image.open(path) as image:
+                for variant in (image, image.resize((384, 240)), ImageOps.mirror(image)):
+                    self.assertEqual(recognizer.recognize(variant)[0], "Blipbug")
+
     def test_deerling_seasonal_spawn_images(self):
         source = Path("pokemon_images/training_data")
         examples = (

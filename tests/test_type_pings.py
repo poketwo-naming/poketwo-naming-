@@ -346,6 +346,33 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(pokemon=name):
                 self.assertEqual(set(self.cog._get_pokemon_regions(name)), expected)
 
+    async def test_pokopia_forms_only_ping_pokopia(self):
+        examples = {
+            "Chef Dente": 820,
+            "Smearguru": 235,
+            "Peakychu": 25,
+            "Mosslax": 143,
+            "Prof Tangrowth": 465,
+            "DJ Rotom": 479,
+            "Pikachu": 25,
+        }
+        self.cog.pokemon_species.update(examples)
+        self.cog.bot_state["quest_pings"] = {
+            "456": ["Pokopia"],
+            "789": ["Kanto", "Johto", "Sinnoh", "Galar"],
+        }
+        for name in examples:
+            with self.subTest(pokemon=name):
+                expected = ["789"] if name == "Pikachu" else ["456"]
+                self.assertEqual(self.cog.quest_ping_owners(name), expected)
+
+        view = QuestPingView(self.cog, self.user_id)
+        self.assertIn("Pokopia", [option.value for option in view.children[0].options])
+
+    async def test_region_command_accepts_pokopia(self):
+        await self.invoke_ping_command(PokéTwoNamingBot.quest_ping_command, "pokopia")
+        self.assertEqual(self.cog.bot_state["quest_pings"]["456"], ["Pokopia"])
+
     async def test_menu_displays_all_types_and_initial_off_state(self):
         view = TypePingView(self.cog, self.user_id)
 

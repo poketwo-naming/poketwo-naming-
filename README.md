@@ -141,6 +141,8 @@ Quest pings match a Pokémon's species origin region. Regional forms also match
 their form's region, and Kitakami and Paradox are additional categories, so
 some Pokémon match more than one selection. Kitakami covers Pokémon introduced
 in Kitakami and Bloodmoon Ursaluna, not the entire Kitakami Pokédex.
+Chef Dente, Smearguru, Peakychu, Mosslax, Prof Tangrowth, and DJ Rotom match
+only Pokopia, not their underlying species' origin regions.
 
 Use quotes around multiword box names when a command has more than one box
 argument, for example `v!box transfer "Main Box" "Egg Box" 1`.
@@ -360,7 +362,7 @@ Ducklett, Greavard, Pancham, Pyroar, Gossifleur, Deerling seasonal forms, Luxray
 Pikipek, Smoliv, Finizen, Palafin, Hero Palafin, Squawkabilly plumage forms,
 Shaymin, Tandemaus/Maushold/Family of Three Maushold, and Applin/Dipplin) after
 adding images to their folders, rebuild the lightweight refinement file without
-retraining. Pass extra folder names to add more classes:
+retraining. Adding images alone does not update the bot's recognition data:
 
 ```bash
 python tools/build_pokemon_refinements.py
