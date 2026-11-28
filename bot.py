@@ -4126,10 +4126,15 @@ class PokéTwoNamingBot(commands.Cog):
                     if entry not in entries:
                         entries.append(entry)
                 elif not (
-                    following_pokemon
+                    (
+                        following_pokemon
+                        or self.pokemon_names_from_grab_segment(
+                            re.sub(r"<@!?\d+>", "|", line[mention.end() :])
+                        )
+                    )
                     and re.fullmatch(
                         r"\s*\*{0,2}booster(?:\s+\d+)?\*{0,2}"
-                        r"\s*[-–—:]\s*",
+                        r"\s*[-–—:]\s*\*{0,2}\s*",
                         prefix,
                         flags=re.IGNORECASE,
                     )

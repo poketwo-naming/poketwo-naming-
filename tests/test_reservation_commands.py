@@ -741,6 +741,21 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
 
+    def test_grab_parser_skips_booster_heading_before_multiple_users(self):
+        self.cog.class_names.update({"oricorio": "Oricorio", "flareon": "Flareon"})
+        self.cog.pokemon_aliases = {"booster": "Flareon"}
+        message = SimpleNamespace(
+            guild=SimpleNamespace(id=123),
+            content="**Booster —** <@456> - <@789> All Oricorio",
+            embeds=[],
+            message_snapshots=[],
+        )
+
+        self.assertEqual(
+            self.cog.parse_grab_list(message, 123),
+            [("789", "Oricorio", True, False, "")],
+        )
+
     def test_grab_parser_accepts_separator_without_space_after_hyphen(self):
         self.cog.class_names.update({"ditto": "Ditto", "ho-oh": "Ho-Oh"})
         message = SimpleNamespace(

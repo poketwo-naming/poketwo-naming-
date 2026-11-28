@@ -9,11 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Christmas sprite theme**\n"
-    "• Open `v!settings` → **Naming** to switch between Normal and Christmas "
-    "sprites for spawn predictions and starboards.\n"
-    "• Pokémon without a Christmas sprite keep their usual artwork. "
-    "The shiny starboard remains unchanged."
+    "**Grab fix**\n"
+    "• `v!grab` no longer adds Flareon for a `Booster` heading when two users "
+    "share the line, such as `Booster — @user - @user All Oricorio`."
 )
 
 
