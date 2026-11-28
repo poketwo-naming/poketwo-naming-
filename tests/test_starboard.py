@@ -164,6 +164,49 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
             expected,
         )
 
+    async def test_christmas_theme_preserves_shiny_board_and_covers_gmax(self):
+        self.cog.bot_state["guild_settings"]["123"]["naming"] = {
+            "sprite_theme": "christmas"
+        }
+        self.message.content = (
+            "Congratulations <@999>! You caught a Level 22 Charizard (91.00%)!\n"
+            "These colors seem unusual... ✨\n"
+            "Woah! It seems that this pokémon has the Gigantamax Factor..."
+        )
+        await self.service.handle(self.message)
+        shiny = self.channels[2].send.await_args.kwargs["embed"]
+        self.assertTrue(shiny.thumbnail.url.endswith("/shiny/6.png"))
+        for call in self.channels[3].send.await_args_list:
+            self.assertTrue(
+                call.kwargs["embed"].thumbnail.url.endswith(
+                    "/Christmas_Sprites/charizard.png"
+                )
+            )
+        self.assertEqual(self.channels[3].send.await_count, 2)
+
+    async def test_christmas_theme_uses_normal_artwork_for_missing_sprite(self):
+        self.cog.bot_state["guild_settings"]["123"]["naming"] = {
+            "sprite_theme": "christmas"
+        }
+        self.message.content = (
+            "Congratulations <@999>! You caught a Level 3 Miraidon (91.00%)!"
+        )
+        await self.service.handle(self.message)
+        for channel in (self.channels[1], self.channels[3]):
+            url = channel.send.await_args.kwargs["embed"].thumbnail.url
+            self.assertIn("/official-artwork/", url)
+
+    async def test_christmas_theme_applies_to_main_board(self):
+        self.cog.bot_state["guild_settings"]["123"]["naming"] = {
+            "sprite_theme": "christmas"
+        }
+        self.message.content = (
+            "Congratulations <@999>! You caught a Level 3 Pecharunt (50.00%)!"
+        )
+        await self.service.handle(self.message)
+        url = self.channels[1].send.await_args.kwargs["embed"].thumbnail.url
+        self.assertTrue(url.endswith("/Christmas_Sprites/Pecharunt.png"))
+
     async def test_partner_pikachu_uses_custom_sprite(self):
         self.message.content = (
             "Congratulations <@999>! You caught a Level 20 "

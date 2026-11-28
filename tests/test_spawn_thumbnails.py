@@ -20,6 +20,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.image_data = image_buffer.getvalue()
 
         self.cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
+        self.cog.bot_state = {}
         self.cog._get_spawn_image = AsyncMock(
             return_value=(self.image_data, 0.01)
         )
@@ -131,6 +132,32 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         assert self.cog.last_spawn_metrics is not None
         self.assertEqual(self.cog.last_spawn_metrics["send"], self.cog.message_send_times[0])
         self.assertEqual(list(self.cog.spawn_metrics), [self.cog.last_spawn_metrics])
+
+    async def test_christmas_spawn_theme_uses_matching_sprite_and_falls_back(self):
+        self.cog.bot_state = {
+            "guild_settings": {"123": {"naming": {"sprite_theme": "christmas"}}}
+        }
+        self.cog.pokemon_sprite_ids.update({"Charizard": 6, "Pikachu": 25})
+        for name, expected in (
+            ("Charizard", "/Christmas_Sprites/charizard.png"),
+            ("Pikachu", "/official-artwork/25.png"),
+            ("Peakychu", "/pokemon_sprites/Peakychu.png"),
+        ):
+            with self.subTest(name=name):
+                self.cog.spawn_prediction_cache.clear()
+                self.recognize.return_value = (name, 99.0, 0.02)
+                await self.cog.handle_poketwo_spawn(self.message)
+                await asyncio.gather(*self.cog.spawn_preview_tasks)
+                embed = self.channel.send.return_value.edit.await_args.kwargs["embed"]
+                self.assertTrue(embed.thumbnail.url.endswith(expected))
+
+        self.message.guild.id = 456
+        self.cog.spawn_prediction_cache.clear()
+        self.recognize.return_value = ("Charizard", 99.0, 0.02)
+        await self.cog.handle_poketwo_spawn(self.message)
+        await asyncio.gather(*self.cog.spawn_preview_tasks)
+        embed = self.channel.send.return_value.edit.await_args.kwargs["embed"]
+        self.assertTrue(embed.thumbnail.url.endswith("/official-artwork/6.png"))
 
     async def test_thumbnail_edit_does_not_delay_spawn_response(self):
         self.recognize.return_value = ("Pikachu", 99.0, 0.02)

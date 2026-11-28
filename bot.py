@@ -67,6 +67,10 @@ CUSTOM_SPRITE_BASE_URL = (
     "https://raw.githubusercontent.com/"
     "poketwo-naming/poketwo-naming-/main/pokemon_sprites"
 )
+CHRISTMAS_SPRITE_BASE_URL = (
+    "https://raw.githubusercontent.com/"
+    "poketwo-naming/poketwo-naming-/main/Christmas_Sprites"
+)
 PREMIUM_MAIN_GUILD_ID = 1530949341013868635
 REVIEW_CONFIDENCE_THRESHOLD = float(
     os.getenv("REVIEW_CONFIDENCE_THRESHOLD", "50")
@@ -1876,6 +1880,7 @@ class NamingSettingsView(discord.ui.LayoutView):
         settings = self.get_naming_settings()
         naming_enabled = settings.get("enabled", True)
         naming_mode = settings.get("mode", "assisted")  # 'assisted' or 'embed'
+        sprite_theme = settings.get("sprite_theme", "normal")
         only_pings = settings.get("only_pings", False)
         best_name = settings.get("best_name", True)
 
@@ -1913,6 +1918,19 @@ class NamingSettingsView(discord.ui.LayoutView):
                     self,
                     "mode",
                     "Assisted" if naming_mode == "assisted" else "Embed Mode",
+                    True,
+                    discord.ButtonStyle.primary,
+                ),
+            )
+        )
+        container.add_item(
+            discord.ui.Section(
+                "**Sprite Theme**\n"
+                "Choose artwork for naming and non-shiny starboard posts.",
+                accessory=self.SettingButton(
+                    self,
+                    "sprite_theme",
+                    "Christmas" if sprite_theme == "christmas" else "Normal",
                     True,
                     discord.ButtonStyle.primary,
                 ),
@@ -1968,6 +1986,11 @@ class NamingSettingsView(discord.ui.LayoutView):
             settings["mode"] = (
                 "embed" if settings.get("mode", "assisted") == "assisted"
                 else "assisted"
+            )
+        elif setting == "sprite_theme":
+            settings["sprite_theme"] = (
+                "normal" if settings.get("sprite_theme", "normal") == "christmas"
+                else "christmas"
             )
         elif setting in {"enabled", "best_name"}:
             settings[setting] = not settings.get(setting, True)
@@ -2750,10 +2773,28 @@ class PokéTwoNamingBot(commands.Cog):
 
     def custom_sprite_url(self, pokemon_name: str) -> str | None:
         """Return the custom sprite URL for a Pokémon if available."""
+        return self.sprite_url(pokemon_name, "pokemon_sprites", CUSTOM_SPRITE_BASE_URL)
+
+    def christmas_sprite_url(self, pokemon_name: str, guild_id: int | None) -> str | None:
+        """Return the selected Christmas artwork if this guild has a matching sprite."""
+        if guild_id is None:
+            return None
+        settings = (
+            self.bot_state.get("guild_settings", {})
+            .get(str(guild_id), {})
+            .get("naming", {})
+        )
+        if settings.get("sprite_theme", "normal") != "christmas":
+            return None
+        return self.sprite_url(
+            pokemon_name, "Christmas_Sprites", CHRISTMAS_SPRITE_BASE_URL
+        )
+
+    @staticmethod
+    def sprite_url(pokemon_name: str, sprite_directory: str, base_url: str) -> str | None:
         if os.path.basename(pokemon_name) != pokemon_name:
             return None
         requested_filename = f"{pokemon_name}.png"
-        sprite_directory = "pokemon_sprites"
         if not os.path.isdir(sprite_directory):
             return None
         exact_path = os.path.join(sprite_directory, requested_filename)
@@ -2772,7 +2813,7 @@ class PokéTwoNamingBot(commands.Cog):
             )
             if filename is None:
                 return None
-        return f"{CUSTOM_SPRITE_BASE_URL}/{quote(filename)}"
+        return f"{base_url}/{quote(filename)}"
 
     def resolve_pokemon_family(
         self,
@@ -4652,7 +4693,12 @@ class PokéTwoNamingBot(commands.Cog):
                 message.guild.id if message.guild else None,
                 shiny_hunters,
             )
-            custom_sprite = self.custom_sprite_url(pokemon_name)
+            custom_sprite = (
+                self.christmas_sprite_url(
+                    pokemon_name, message.guild.id if message.guild else None
+                )
+                or self.custom_sprite_url(pokemon_name)
+            )
             if custom_sprite is not None:
                 thumbnail_url = custom_sprite
             elif pokemon_name in CUSTOM_SPRITE_IDENTIFIERS:

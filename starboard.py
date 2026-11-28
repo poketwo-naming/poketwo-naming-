@@ -329,6 +329,13 @@ class StarboardService:
         if kind in {"rare", "regional"}:
             embed.set_footer(text="Catch Detection System")
         sprite_name = catch.pokemon.removeprefix("Gigantamax ")
+        christmas_sprite = (
+            self.cog.christmas_sprite_url(sprite_name, message.guild.id)
+            if kind != "shiny" else None
+        )
+        if christmas_sprite is not None:
+            embed.set_thumbnail(url=christmas_sprite)
+            return embed
         sprite_id = (GMAX_IDS.get(sprite_name.casefold()) if kind == "gmax" else None)
         custom_sprite = (
             self.cog.custom_sprite_url(sprite_name) if sprite_id is None else None

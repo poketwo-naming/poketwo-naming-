@@ -48,6 +48,35 @@ class SettingsViewTests(unittest.IsolatedAsyncioTestCase):
         self.cog.save_bot_state.assert_called_once()
         self.interaction.response.edit_message.assert_awaited_once_with(view=view)
 
+    async def test_sprite_theme_button_switches_and_saves_per_server(self):
+        view = NamingSettingsView(self.cog, 42, 123)
+        section = next(
+            item for item in view.children[0].children
+            if isinstance(item, discord.ui.Section)
+            and item.children[0].content.startswith("**Sprite Theme**")
+        )
+        self.assertEqual(section.accessory.label, "Normal")
+        await section.accessory.callback(self.interaction)
+        self.assertEqual(view.get_naming_settings()["sprite_theme"], "christmas")
+        self.assertEqual(NamingSettingsView(self.cog, 42, 456).get_naming_settings(), {})
+        section = next(
+            item for item in view.children[0].children
+            if isinstance(item, discord.ui.Section)
+            and item.children[0].content.startswith("**Sprite Theme**")
+        )
+        self.assertEqual(section.accessory.label, "Christmas")
+        await section.accessory.callback(self.interaction)
+        self.assertEqual(view.get_naming_settings()["sprite_theme"], "normal")
+        self.assertEqual(self.cog.save_bot_state.call_count, 2)
+
+    async def test_other_user_cannot_change_sprite_theme(self):
+        view = NamingSettingsView(self.cog, 42, 123)
+        self.interaction.user.id = 7
+        await view.toggle_setting(self.interaction, "sprite_theme")
+        self.assertNotIn("sprite_theme", view.get_naming_settings())
+        self.cog.save_bot_state.assert_not_called()
+        self.interaction.response.send_message.assert_awaited_once()
+
     async def test_back_reopens_root_with_current_naming_status(self):
         self.cog.bot_state["guild_settings"] = {
             "123": {"naming": {"enabled": False, "mode": "embed"}}
