@@ -130,6 +130,15 @@ class PokemonRecognitionTests(unittest.TestCase):
 
 
 class SpawnImageRecognitionTests(unittest.TestCase):
+    def test_reported_vullaby_spawn_image(self):
+        source = Path("pokemon_images/training_data/Vullaby/reported-vullaby-spawn.png")
+        if not source.exists():
+            self.skipTest("Reported Vullaby spawn image is not available")
+        recognizer = PokemonImageRecognizer()
+        with Image.open(source) as image:
+            for variant in (image, image.resize((384, 240)), ImageOps.mirror(image)):
+                self.assertEqual(recognizer.recognize(variant)[0], "Vullaby")
+
     def test_reported_blipbug_spawn_images(self):
         source = Path("pokemon_images/training_data/Blipbug")
         examples = (source / "image copy.png", source / "image copy 2.png")

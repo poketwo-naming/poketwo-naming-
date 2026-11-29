@@ -9,9 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Grab fix**\n"
-    "• `v!grab` no longer adds Flareon for a `Booster` heading when two users "
-    "share the line, such as `Booster — @user - @user All Oricorio`."
+    "**Pokémon naming fix**\n"
+    "• Fixed spawn recognition for Vullaby so it is no longer identified as "
+    "Blipbug."
 )
 
 

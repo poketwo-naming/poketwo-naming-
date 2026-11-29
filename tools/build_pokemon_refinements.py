@@ -58,6 +58,7 @@ DEFAULT_CLASSES = [
     "Tandemaus",
     "Trevenant",
     "Winter Deerling",
+    "Vullaby",
     "Zygarde",
     *FOCUSED_CROP_CLASSES,
 ]
