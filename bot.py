@@ -63,6 +63,7 @@ SPAWN_DOWNLOAD_SIZE = 232
 MODEL_READ_VERSION = "V2.0.0"
 TRAINING_REVIEWER_USER_IDS = {217819108329259008}
 BOT_STATE_FILE = os.getenv("BOT_STATE_FILE", "bot_state.json")
+INCENSE_SAVE_INTERVAL_SECONDS = 30
 CUSTOM_SPRITE_BASE_URL = (
     "https://raw.githubusercontent.com/"
     "poketwo-naming/poketwo-naming-/main/pokemon_sprites"
@@ -2674,6 +2675,8 @@ class SlashDaycareContext:
 class PokéTwoNamingBot(commands.Cog):
     """Pokétwo naming bot cog with commands for naming Pokémon"""
 
+    last_incense_save = 0.0
+
     def __init__(self, bot):
         self.bot = bot
         model_started = perf_counter()
@@ -4335,7 +4338,10 @@ class PokéTwoNamingBot(commands.Cog):
                 self.bot_state["active_incenses"][str(channel_id)] = (
                     self.active_incenses[channel_id]
                 )
-                self.save_bot_state()
+                # Spawns are frequent; a synchronous fsync here delays naming.
+                if now - self.last_incense_save >= INCENSE_SAVE_INTERVAL_SECONDS:
+                    self.last_incense_save = now
+                    self.save_bot_state()
 
     def active_incense_count(self, guild_id: int | None = None) -> int:
         """Count unexpired incense channels, optionally within one guild."""
