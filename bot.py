@@ -1810,9 +1810,15 @@ class ExchangeReservesView(discord.ui.View):
         if not await self.allowed(interaction):
             return
         moved = 0
+        recipients_by_pokemon: dict[str, list[str]] = {}
         for user_id, name in self.entries:
+            recipients = recipients_by_pokemon.setdefault(name, [])
+            if user_id not in recipients:
+                recipients.append(user_id)
+        for name, user_ids in recipients_by_pokemon.items():
             if self.cog.remove_reserve_owner(self.guild_id, name, self.from_id):
-                self.cog.add_reserve_owner(self.guild_id, name, user_id)
+                for user_id in user_ids:
+                    self.cog.add_reserve_owner(self.guild_id, name, user_id)
                 moved += 1
         self.cog.save_bot_state()
         self.finish()

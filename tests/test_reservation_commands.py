@@ -977,6 +977,43 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             [("456", "Cosplay Pikachu"), ("456", "Pikachu")],
         )
 
+    async def test_exchange_gives_duplicate_pokemon_to_every_listed_user(self):
+        source = SimpleNamespace(
+            guild=SimpleNamespace(id=123),
+            content="<@456> - Pikachu\n<@789> - Pikachu",
+            embeds=[],
+            message_snapshots=[],
+        )
+        self.cog.referenced_grab_message = AsyncMock(return_value=source)
+        self.cog.bot_state["reserves"]["123"]["Pikachu"] = ["101"]
+        ctx = SimpleNamespace(
+            guild=SimpleNamespace(id=123),
+            author=SimpleNamespace(id=202),
+            send=AsyncMock(),
+        )
+
+        await self.cog.exchange_reserves(ctx, "<@101>")
+
+        view = ctx.send.await_args.kwargs["view"]
+        self.assertEqual(
+            view.entries,
+            [("456", "Pikachu"), ("789", "Pikachu")],
+        )
+        interaction = cast(
+            discord.Interaction,
+            SimpleNamespace(
+                user=SimpleNamespace(id=202),
+                response=SimpleNamespace(edit_message=AsyncMock()),
+            ),
+        )
+
+        await view.confirm.callback(interaction)
+
+        self.assertEqual(
+            self.cog.bot_state["reserves"]["123"]["Pikachu"],
+            ["456", "789"],
+        )
+
     async def test_exchange_all_forms_includes_regional_forms_and_moves_reserves(self):
         self.cog.class_names = {
             name.casefold(): name
