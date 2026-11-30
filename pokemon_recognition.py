@@ -13,6 +13,8 @@ RESIZE_SIZE = 232
 MEAN = np.asarray([0.485, 0.456, 0.406], dtype=np.float32)[:, None, None]
 STD = np.asarray([0.229, 0.224, 0.225], dtype=np.float32)[:, None, None]
 REFINEMENT_MATCH_THRESHOLD = 0.96
+MOUSE_REFINEMENT_MATCH_THRESHOLD = 0.90
+MOUSE_REFINEMENT_CLASSES = ("Tandemaus", "Maushold", "Family of Three Maushold")
 PALAFIN_MARK_PIXEL_THRESHOLD = 46
 SILVALLY_COLOR_PIXEL_THRESHOLD = 100
 FOCUSED_CROP_CLASSES = (
@@ -95,6 +97,18 @@ def preprocess_focused(image: Image.Image) -> np.ndarray:
     return _preprocess_focused_rgb(image)
 
 
+def preprocess_mouse(image: Image.Image) -> np.ndarray:
+    """Reduce background influence when distinguishing the white mouse sprites."""
+    image = ImageOps.exif_transpose(image).convert("RGB")
+    pixels = np.asarray(image).copy()
+    colors = pixels.astype(np.int16)
+    white = (colors.min(axis=2) > 165) & (
+        colors.max(axis=2) - colors.min(axis=2) < 28
+    )
+    pixels[~white] = 100
+    return _preprocess_rgb(Image.fromarray(pixels))
+
+
 class PokemonImageRecognizer:
     """Classify Pokémon images with transfer-learned class centroids."""
 
@@ -137,6 +151,16 @@ class PokemonImageRecognizer:
             self.focused_class_ids = (
                 refinements["focused_class_ids"].astype(np.int64)
                 if "focused_class_ids" in refinements.files
+                else np.empty(0, dtype=np.int64)
+            )
+            self.mouse_embeddings = (
+                refinements["mouse_embeddings"].astype(np.float32)
+                if "mouse_embeddings" in refinements.files
+                else np.empty((0, self.centroids.shape[1]), dtype=np.float32)
+            )
+            self.mouse_labels = (
+                refinements["mouse_labels"].astype(np.int64)
+                if "mouse_labels" in refinements.files
                 else np.empty(0, dtype=np.int64)
             )
         self.refinement_class_ids = {
@@ -194,6 +218,23 @@ class PokemonImageRecognizer:
                 margin = float(scores[best] - scores[second_best])
         else:
             margin = float(scores[best] - scores[second_best])
+        if predicted_name in MOUSE_REFINEMENT_CLASSES and len(self.mouse_labels):
+            mouse_tensor = np.expand_dims(preprocess_mouse(image), axis=0)
+            mouse_embedding = np.asarray(
+                self.session.run(None, {self.input_name: mouse_tensor})[0]
+            )[0]
+            mouse_embedding /= max(float(np.linalg.norm(mouse_embedding)), 1e-8)
+            mouse_scores = self.mouse_embeddings @ mouse_embedding
+            mouse_order = np.argsort(mouse_scores)[::-1]
+            if float(mouse_scores[mouse_order[0]]) >= MOUSE_REFINEMENT_MATCH_THRESHOLD:
+                mouse_label = int(self.mouse_labels[mouse_order[0]])
+                other_score = next(
+                    float(mouse_scores[index])
+                    for index in mouse_order
+                    if self.mouse_labels[index] != mouse_label
+                )
+                predicted_name = str(self.classes[mouse_label])
+                margin = float(mouse_scores[mouse_order[0]] - other_score)
         color_override = False
         if predicted_name in ("Psychic Silvally", "Poison Silvally"):
             color_form = _silvally_color_form(image)

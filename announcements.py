@@ -9,8 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Reserve exchange fix**\n"
-    "• Exchange lists now give a repeated Pokémon to every listed user."
+    "**Pokémon naming fix**\n"
+    "• Improved spawn recognition so Tandemaus and Maushold are less likely "
+    "to be mistaken for each other."
 )
 
 

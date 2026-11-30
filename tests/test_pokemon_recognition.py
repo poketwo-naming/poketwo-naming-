@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import numpy as np
 from PIL import Image, ImageOps
 
-from pokemon_recognition import PokemonImageRecognizer
+from pokemon_recognition import PokemonImageRecognizer, preprocess, preprocess_mouse
 
 
 class PokemonRecognitionTests(unittest.TestCase):
@@ -23,6 +23,7 @@ class PokemonRecognitionTests(unittest.TestCase):
         )
         self.recognizer.refinement_class_ids = set()
         self.recognizer.refinement_labels = np.array([], dtype=np.int64)
+        self.recognizer.mouse_labels = np.array([], dtype=np.int64)
         self.recognizer.focused_class_id_set = set()
         self.recognizer.calibration_coefficient = 2.0
         self.recognizer.calibration_intercept = -1.0
@@ -128,8 +129,83 @@ class PokemonRecognitionTests(unittest.TestCase):
         image = Image.new("RGB", (224, 224), (240, 40, 170))
         self.assertEqual(self.recognizer.recognize(image)[0], "First")
 
+    def test_mouse_refinement_corrects_confused_species(self):
+        self.recognizer.classes = np.array(["Tandemaus", "Maushold", "Third"])
+        self.recognizer.mouse_embeddings = np.array(
+            [[0.8, 0.6], [1.0, 0.0]], dtype=np.float32
+        )
+        self.recognizer.mouse_labels = np.array([0, 1])
+
+        name, _, _ = self.recognizer.recognize(self.image)
+
+        self.assertEqual(name, "Maushold")
+
+    def test_distant_mouse_refinement_keeps_original_prediction(self):
+        self.recognizer.classes = np.array(["Tandemaus", "Maushold", "Third"])
+        self.recognizer.mouse_embeddings = np.array(
+            [[0.8, 0.6], [0.7, 0.7]], dtype=np.float32
+        )
+        self.recognizer.mouse_labels = np.array([0, 1])
+
+        name, _, _ = self.recognizer.recognize(self.image)
+
+        self.assertEqual(name, "Tandemaus")
+
+    def test_mouse_refinement_does_not_change_other_species(self):
+        self.recognizer.classes = np.array(["First", "Tandemaus", "Maushold"])
+        self.recognizer.mouse_embeddings = np.array(
+            [[0.8, 0.6], [1.0, 0.0]], dtype=np.float32
+        )
+        self.recognizer.mouse_labels = np.array([1, 2])
+
+        name, _, _ = self.recognizer.recognize(self.image)
+
+        self.assertEqual(name, "First")
+        self.assertEqual(self.recognizer.session.run.call_count, 1)
+
 
 class SpawnImageRecognitionTests(unittest.TestCase):
+    def test_mouse_spawn_images_without_their_own_reference(self):
+        root = Path("pokemon_images/training_data")
+        names = ("Tandemaus", "Maushold", "Family of Three Maushold")
+        paths = [
+            (name, path)
+            for name in names
+            for path in sorted((root / name).glob("*"))
+            if path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")
+        ]
+        if not paths or any(not (root / name).is_dir() for name in names):
+            self.skipTest("Mouse Pokémon training images are not available")
+        recognizer = PokemonImageRecognizer()
+        original_embeddings = recognizer.refinement_embeddings
+        original_labels = recognizer.refinement_labels
+        mouse_embeddings = recognizer.mouse_embeddings
+        mouse_labels = recognizer.mouse_labels
+        self.assertGreater(len(mouse_labels), 0)
+        for name, path in paths:
+            with self.subTest(path=path), Image.open(path) as image:
+                class_id = int(np.flatnonzero(recognizer.classes == name)[0])
+                vectors = []
+                for preprocess_image in (preprocess, preprocess_mouse):
+                    tensor = np.expand_dims(preprocess_image(image), axis=0)
+                    vector = recognizer.session.run(
+                        None, {recognizer.input_name: tensor}
+                    )[0][0]
+                    vectors.append(vector / np.linalg.norm(vector))
+                for embeddings, labels, vector, prefix in (
+                    (original_embeddings, original_labels, vectors[0], "refinement"),
+                    (mouse_embeddings, mouse_labels, vectors[1], "mouse"),
+                ):
+                    scores = embeddings @ vector
+                    scores = np.where(labels == class_id, scores, -1)
+                    reference = int(np.argmax(scores))
+                    self.assertGreater(scores[reference], 0.99)
+                    keep = np.arange(len(labels)) != reference
+                    setattr(recognizer, f"{prefix}_embeddings", embeddings[keep])
+                    setattr(recognizer, f"{prefix}_labels", labels[keep])
+                for variant in (image, ImageOps.mirror(image)):
+                    self.assertEqual(recognizer.recognize(variant)[0], name)
+
     def test_reported_vullaby_spawn_image(self):
         source = Path("pokemon_images/training_data/Vullaby/reported-vullaby-spawn.png")
         if not source.exists():

@@ -16,9 +16,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pokemon_recognition import (  # noqa: E402
     FOCUSED_CROP_CLASSES,
+    MOUSE_REFINEMENT_CLASSES,
     PokemonImageRecognizer,
     preprocess,
     preprocess_focused,
+    preprocess_mouse,
 )
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
@@ -75,6 +77,7 @@ def main():
     class_ids = {str(name): i for i, name in enumerate(recognizer.classes)}
     embeddings, labels = [], []
     focused_embeddings, focused_labels = [], []
+    mouse_embeddings, mouse_labels = [], []
     for name in args.classes:
         folder = Path(args.source) / name
         paths = sorted(
@@ -103,6 +106,17 @@ def main():
                 )
                 focused_embeddings.append(focused_embedding.astype(np.float32))
                 focused_labels.append(class_ids[name])
+            if name in MOUSE_REFINEMENT_CLASSES:
+                mouse_tensor = np.expand_dims(preprocess_mouse(image), axis=0)
+                mouse_embedding = np.asarray(
+                    recognizer.session.run(
+                        None,
+                        {recognizer.input_name: mouse_tensor},
+                    )[0]
+                )[0]
+                mouse_embedding /= max(float(np.linalg.norm(mouse_embedding)), 1e-8)
+                mouse_embeddings.append(mouse_embedding.astype(np.float16))
+                mouse_labels.append(class_ids[name])
         print(f"{name}: {len(paths)} images")
 
     focused_class_ids = np.asarray(
@@ -127,6 +141,11 @@ def main():
     else:
         focused_centroids = np.empty((0, recognizer.centroids.shape[1]), dtype=np.float32)
 
+    if set(MOUSE_REFINEMENT_CLASSES).issubset(args.classes) and len(
+        set(mouse_labels)
+    ) != len(MOUSE_REFINEMENT_CLASSES):
+        raise ValueError("Mouse refinement requires images for every mouse class")
+
     np.savez_compressed(
         args.output,
         embeddings=np.stack(embeddings),
@@ -134,6 +153,16 @@ def main():
         classes=recognizer.classes,
         focused_centroids=focused_centroids,
         focused_class_ids=focused_class_ids,
+        mouse_embeddings=(
+            np.stack(mouse_embeddings)
+            if set(MOUSE_REFINEMENT_CLASSES).issubset(args.classes)
+            else np.empty((0, recognizer.centroids.shape[1]), dtype=np.float16)
+        ),
+        mouse_labels=(
+            np.asarray(mouse_labels, dtype=np.int64)
+            if set(MOUSE_REFINEMENT_CLASSES).issubset(args.classes)
+            else np.empty(0, dtype=np.int64)
+        ),
     )
 
 
