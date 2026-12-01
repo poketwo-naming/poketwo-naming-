@@ -112,6 +112,9 @@ channel renames; errors are logged.
 | `v!sh [pokemon]` | `v!sh Pikachu` | Start/switch a hunt, or show your current hunt |
 | `v!sh all <pokemon>` | `v!sh all Meowth` | Hunt every form of that Pokémon |
 | `v!sh clear` | `v!sh clear` | Clear your shiny hunt |
+| `v!gsh` | `v!gsh` | Copy this server's shiny hunt to every server and keep it synced |
+| `v!gcl` | `v!gcl` | Copy this server's collection to every server and keep it synced |
+| `v!gsync` | `v!gsync` | Turn global shiny hunt and collection sync on or off separately or together |
 | `v!cl add [all] <pokemon,...|category>` | `v!cl add Pikachu, Eevee` or `v!cl add rare` | Add Pokémon, a family, or every Pokémon in a server category to your collection |
 | `v!cl remove <pokemon,...|category>` | `v!cl remove Pikachu, Eevee` or `v!cl remove rare` | Remove Pokémon or every Pokémon in a server category from your collection |
 | `v!cl search <pokemon>` | `v!cl search Pikachu` | Check whether a Pokémon is in your own collection |
@@ -299,6 +302,15 @@ Collections are personal and unrestricted: each member can only modify their
 own collection. Use `v!cl add <category>` to add every Pokémon from a
 server category to your collection. Spawn output lists shiny hunts before
 collections. A reserve replaces both sections.
+
+Shiny hunts and collections are server-specific by default. `v!gsh` and
+`v!gcl` each replace the corresponding data in every server with the data in
+the server where the command is used (including an empty hunt or collection),
+then sync future changes, including clears. `v!gsync` controls each sync
+separately or both together. Turning a sync on through the buttons also uses
+the current server as the source; turning it off leaves the current copies in
+place and future changes become server-specific. New servers are synced too.
+Only current server members receive spawn pings.
 
 For Pokédex tracking, select a catch goal in `v!dexhelp` first (1 by default,
 or 10, 100, 1,000, or 10,000). Reply to your Pokétwo Pokédex list with

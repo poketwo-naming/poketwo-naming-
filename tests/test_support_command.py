@@ -31,6 +31,7 @@ class SupportCommandTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_guild_join_sends_welcome_then_support_in_system_channel(self):
         cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
+        cog.bot_state = {}
         permissions = SimpleNamespace(
             view_channel=True, send_messages=True, embed_links=True
         )
@@ -59,6 +60,7 @@ class SupportCommandTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_guild_join_falls_back_when_system_channel_fails(self):
         cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
+        cog.bot_state = {}
         permissions = SimpleNamespace(
             view_channel=True, send_messages=True, embed_links=True
         )
@@ -85,6 +87,7 @@ class SupportCommandTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_guild_join_logs_when_no_channel_has_permissions(self):
         cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
+        cog.bot_state = {}
         channel = SimpleNamespace(
             permissions_for=Mock(return_value=SimpleNamespace(
                 view_channel=True, send_messages=True, embed_links=False

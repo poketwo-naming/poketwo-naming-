@@ -345,6 +345,12 @@ COMMAND_CATALOG = (
     ("Shiny Hunts", "v!sh clear", "Clears your current shiny hunt."),
     (
         "Shiny Hunts",
+        "v!gsh",
+        "Copies this server's shiny hunt everywhere and enables global sync.",
+    ),
+    ("Shiny Hunts", "v!gsync", "Controls global shiny hunt and collection sync."),
+    (
+        "Shiny Hunts",
         "v!afk",
         "Opens buttons to turn shiny hunt/collection pings on or off.",
     ),
@@ -365,6 +371,11 @@ COMMAND_CATALOG = (
     ),
     ("Collections", "v!cl list", "Lists your own collection."),
     ("Collections", "v!cl clear", "Clears your own collection."),
+    (
+        "Collections",
+        "v!gcl",
+        "Copies this server's collection everywhere and enables global sync.",
+    ),
     (
         "Collections",
         "v!dex append",
@@ -707,6 +718,103 @@ class ShinyHuntSwitchView(discord.ui.View):
             content=f"Kept your **{self.old_pokemon}** shiny hunt.",
             view=self,
         )
+
+
+GLOBAL_SYNC_STATE_KEYS = {"shiny_hunt": "shiny_hunts", "collection": "collections"}
+
+
+class GlobalSyncView(discord.ui.View):
+    """Controls for personal global hunt and collection synchronization."""
+
+    KINDS = (("shiny_hunt", "Shiny Hunt"), ("collection", "Collection"))
+
+    class SyncButton(discord.ui.Button):
+        def __init__(
+            self, owner: "GlobalSyncView", kind: str, label: str, enabled: bool
+        ):
+            super().__init__(
+                label=f"{label}: {'On' if enabled else 'Off'}",
+                style=discord.ButtonStyle.success
+                if enabled
+                else discord.ButtonStyle.danger,
+            )
+            self.owner = owner
+            self.kind = kind
+
+        async def callback(self, interaction: discord.Interaction) -> None:
+            await self.owner.toggle(interaction, self.kind)
+
+    def __init__(self, cog, guild_id: int, user_id: int):
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.guild_id = guild_id
+        self.user_id = user_id
+        self.message: discord.Message | None = None
+        self.refresh_buttons()
+
+    def build_embed(self) -> discord.Embed:
+        embed = discord.Embed(
+            title="Global sync",
+            description=(
+                "Turning sync on replaces that data in all servers with this "
+                "server's current data. Turning it off keeps the current copies "
+                "but future changes stay server-specific."
+            ),
+            color=discord.Color.blurple(),
+        )
+        for kind, label in self.KINDS:
+            enabled = self.cog.global_sync_enabled(self.user_id, kind)
+            embed.add_field(name=label, value="On" if enabled else "Off", inline=False)
+        return embed
+
+    def refresh_buttons(self):
+        self.clear_items()
+        for kind, label in self.KINDS:
+            self.add_item(
+                self.SyncButton(
+                    self, kind, label, self.cog.global_sync_enabled(self.user_id, kind)
+                )
+            )
+        for label, enabled in (("Turn Both On", True), ("Turn Both Off", False)):
+            button = discord.ui.Button(label=label, style=discord.ButtonStyle.primary)
+
+            async def callback(interaction: discord.Interaction, enabled=enabled):
+                await self.set_enabled(
+                    interaction, [kind for kind, _ in self.KINDS], enabled
+                )
+
+            button.callback = callback
+            self.add_item(button)
+
+    async def toggle(self, interaction: discord.Interaction, kind: str):
+        await self.set_enabled(
+            interaction, [kind], not self.cog.global_sync_enabled(self.user_id, kind)
+        )
+
+    async def set_enabled(
+        self, interaction: discord.Interaction, kinds: list[str], enabled: bool
+    ):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message(
+                "Only the person who ran v!gsync can use these buttons.",
+                ephemeral=True,
+            )
+            return
+        self.cog.set_global_sync(self.guild_id, self.user_id, kinds, enabled)
+        self.refresh_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def on_timeout(self):
+        if self.message is not None:
+            for item in self.children:
+                if isinstance(item, discord.ui.Button):
+                    item.disabled = True
+            try:
+                await self.message.edit(view=self)
+            except discord.HTTPException as error:
+                logging.getLogger(__name__).warning(
+                    "Could not disable expired global sync controls: %s", error
+                )
 
 
 class AfkView(discord.ui.View):
@@ -2986,7 +3094,59 @@ class PokéTwoNamingBot(commands.Cog):
             "pokemon": str(pokemon_name),
             "all_forms": all_forms,
         }
+        self.sync_global_change(guild_id, user_id, "shiny_hunt")
         self.save_bot_state()
+
+    def global_sync_enabled(self, user_id: int, kind: str) -> bool:
+        return kind in self.bot_state.get("global_sync", {}).get(str(user_id), {})
+
+    def copy_global_sync_to_guild(self, guild_id: int, user_id: str, kind: str, value):
+        state_key = GLOBAL_SYNC_STATE_KEYS[kind]
+        guild_data = self.bot_state[state_key].setdefault(str(guild_id), {})
+        if value is None:
+            guild_data.pop(user_id, None)
+        else:
+            guild_data[user_id] = value.copy()
+
+    def sync_global_change(self, guild_id: int, user_id: int, kind: str):
+        if not self.global_sync_enabled(user_id, kind):
+            return
+        state_key = GLOBAL_SYNC_STATE_KEYS[kind]
+        user_key = str(user_id)
+        value = self.bot_state[state_key].get(str(guild_id), {}).get(user_key)
+        value = value.copy() if value is not None else None
+        self.bot_state["global_sync"][user_key][kind] = value
+        for guild in self.bot.guilds:
+            self.copy_global_sync_to_guild(guild.id, user_key, kind, value)
+
+    def set_global_sync(
+        self, guild_id: int, user_id: int, kinds: list[str], enabled: bool
+    ):
+        settings = self.bot_state.setdefault("global_sync", {}).setdefault(
+            str(user_id), {}
+        )
+        for kind in kinds:
+            if enabled:
+                settings[kind] = None
+                self.sync_global_change(guild_id, user_id, kind)
+            else:
+                settings.pop(kind, None)
+        if not settings:
+            self.bot_state["global_sync"].pop(str(user_id))
+        self.save_bot_state()
+
+    def sync_global_guild(self, guild_id: int, user_id: str | None = None) -> bool:
+        changed = False
+        for user_key, settings in self.bot_state.get("global_sync", {}).items():
+            if user_id is not None and user_key != user_id:
+                continue
+            for kind, value in settings.items():
+                state_key = GLOBAL_SYNC_STATE_KEYS[kind]
+                current = self.bot_state[state_key].get(str(guild_id), {}).get(user_key)
+                if current != value:
+                    self.copy_global_sync_to_guild(guild_id, user_key, kind, value)
+                    changed = True
+        return changed
 
     def shiny_hunters_for_spawn(
         self,
@@ -3350,6 +3510,7 @@ class PokéTwoNamingBot(commands.Cog):
             "active_incenses": {},
             "shiny_hunts": {},
             "collections": {},
+            "global_sync": {},
             "type_pings": {},
             "quest_pings": {},
             "categories": {},
@@ -3395,6 +3556,7 @@ class PokéTwoNamingBot(commands.Cog):
         state.setdefault("active_incenses", {})
         state.setdefault("shiny_hunts", {})
         state.setdefault("collections", {})
+        state.setdefault("global_sync", {})
         state.setdefault("type_pings", {})
         state.setdefault("quest_pings", {})
         state.setdefault("categories", {})
@@ -4366,8 +4528,18 @@ class PokéTwoNamingBot(commands.Cog):
         return sum(channel_id in channel_ids for channel_id in self.active_incenses)
 
     @commands.Cog.listener()
+    async def on_ready(self):
+        changed = False
+        for guild in self.bot.guilds:
+            changed = self.sync_global_guild(guild.id) or changed
+        if changed:
+            self.save_bot_state()
+
+    @commands.Cog.listener()
     async def on_guild_join(self, guild):
         """Introduce naming and support in an accessible server channel."""
+        if self.sync_global_guild(guild.id):
+            self.save_bot_state()
         welcome = discord.Embed(
             title="Welcome to Vivillon",
             description=(
@@ -4446,6 +4618,11 @@ class PokéTwoNamingBot(commands.Cog):
         if changed:
             self.save_bot_state()
         return changed
+
+    @commands.Cog.listener()
+    async def on_member_join(self, member):
+        if self.sync_global_guild(member.guild.id, str(member.id)):
+            self.save_bot_state()
 
     @commands.Cog.listener()
     async def on_member_remove(self, member):
@@ -6149,6 +6326,36 @@ class PokéTwoNamingBot(commands.Cog):
         view = AfkView(self, ctx.author.id)
         view.message = await ctx.send(embed=view.build_embed(), view=view)
 
+    @commands.command(name="gsh")
+    async def global_shiny_hunt(self, ctx):
+        if ctx.guild is None:
+            await ctx.send("Global sync can only be enabled inside a server.")
+            return
+        self.set_global_sync(ctx.guild.id, ctx.author.id, ["shiny_hunt"], True)
+        await ctx.send(
+            "✅ This server's shiny hunt is synced globally. Future changes "
+            "will sync automatically."
+        )
+
+    @commands.command(name="gcl")
+    async def global_collection(self, ctx):
+        if ctx.guild is None:
+            await ctx.send("Global sync can only be enabled inside a server.")
+            return
+        self.set_global_sync(ctx.guild.id, ctx.author.id, ["collection"], True)
+        await ctx.send(
+            "✅ This server's collection is synced globally. Future changes "
+            "will sync automatically."
+        )
+
+    @commands.command(name="gsync")
+    async def global_sync_settings(self, ctx):
+        if ctx.guild is None:
+            await ctx.send("Global sync settings can only be managed inside a server.")
+            return
+        view = GlobalSyncView(self, ctx.guild.id, ctx.author.id)
+        view.message = await ctx.send(embed=view.build_embed(), view=view)
+
     @commands.group(name="sh", invoke_without_command=True)
     async def shiny_hunt(self, ctx, *, pokemon_name: str = ""):
         """Start or change the caller's shiny hunt."""
@@ -6238,6 +6445,7 @@ class PokéTwoNamingBot(commands.Cog):
         if hunt is None:
             await ctx.send("You are not currently shiny hunting a Pokémon.")
             return
+        self.sync_global_change(ctx.guild.id, ctx.author.id, "shiny_hunt")
         self.save_bot_state()
         label = shiny_hunt_label(
             hunt.get("pokemon"), hunt.get("all_forms", False)
@@ -7114,6 +7322,7 @@ class PokéTwoNamingBot(commands.Cog):
             if str(pokemon_name) not in collection
         ]
         collection.extend(added)
+        self.sync_global_change(ctx.guild.id, ctx.author.id, "collection")
         self.save_bot_state()
         await ctx.send(
             f"✅ Added to your collection: {', '.join(added)}."
@@ -7154,6 +7363,7 @@ class PokéTwoNamingBot(commands.Cog):
             return
         for pokemon_name in removed:
             collection.remove(pokemon_name)
+        self.sync_global_change(ctx.guild.id, ctx.author.id, "collection")
         self.save_bot_state()
         result = (
             f"✅ Removed **{len(removed)}** from your collection: "
@@ -7246,6 +7456,7 @@ class PokéTwoNamingBot(commands.Cog):
         if not collection:
             await ctx.send("Your collection is already empty.")
             return
+        self.sync_global_change(ctx.guild.id, ctx.author.id, "collection")
         self.save_bot_state()
         await ctx.send(
             f"✅ Cleared **{len(collection)}** Pokémon from your collection."
