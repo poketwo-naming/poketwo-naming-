@@ -125,6 +125,9 @@ def _silvally_color_form(image: Image.Image) -> str | None:
     if purple >= SILVALLY_COLOR_PIXEL_THRESHOLD and purple > 3 * pink:
         return "Poison Silvally"
 
+
+def _silvally_electric_color_form(image: Image.Image) -> str | None:
+    image = ImageOps.exif_transpose(image).convert("RGB")
     hsv = np.asarray(image.convert("HSV"))
     height, width = hsv.shape[:2]
     rows, columns = np.mgrid[:height, :width]
@@ -374,7 +377,12 @@ class PokemonImageRecognizer:
                 margin = float(mouse_scores[mouse_order[0]] - other_score)
         color_override = False
         if predicted_name.endswith("Silvally"):
-            color_form = _silvally_color_form(image)
+            color_form = _silvally_electric_color_form(image)
+            if (
+                color_form is None
+                and predicted_name in ("Psychic Silvally", "Poison Silvally")
+            ):
+                color_form = _silvally_color_form(image)
             if color_form is not None and color_form != predicted_name:
                 predicted_name = color_form
                 color_override = True
