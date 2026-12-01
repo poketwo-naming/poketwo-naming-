@@ -653,7 +653,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             guild_id=123,
         )
 
-        self.assertIn("Reserved: <@456>", content)
+        self.assertIn("### RESERVED: <@456>", content)
         self.assertIn("Do not catch this Pokémon.", content)
         self.assertNotIn("Click to Copy", content)
         self.assertEqual(embed.title, "MissingNo detected")

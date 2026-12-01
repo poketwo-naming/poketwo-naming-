@@ -128,7 +128,7 @@ class ShinyHuntTests(unittest.IsolatedAsyncioTestCase):
 
         self.cog.bot_state["reserves"] = {"123": {"Alolan Meowth": ["789"]}}
         content, _ = self.cog.format_spawn_prediction("Alolan Meowth", 90, 123)
-        self.assertIn("Reserved: <@789>", content)
+        self.assertIn("### RESERVED: <@789>", content)
         self.assertNotIn("<@456>", content)
 
     async def test_unknown_all_forms_does_not_change_existing_hunt(self):

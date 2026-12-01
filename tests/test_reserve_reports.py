@@ -106,6 +106,17 @@ class ReserveReportTests(unittest.IsolatedAsyncioTestCase):
             ("Pikachu", {"456", "789"}),
         )
 
+    def test_reads_reserve_mentions_from_heading(self):
+        message = SimpleNamespace(
+            content="Pikachu ⚡ 99.00%\n### RESERVED: <@456> <@!789>",
+            embeds=[],
+        )
+
+        self.assertEqual(
+            self.cog.report_naming_bot_evidence(message),
+            ("Pikachu", {"456", "789"}),
+        )
+
     def test_interpolates_spawn_rate_and_clamps_to_price_limits(self):
         self.cog.pokemon_spawn_chances["testmon"] = {
             "Pokemon": "Testmon",

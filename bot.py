@@ -2925,7 +2925,7 @@ class PokéTwoNamingBot(commands.Cog):
                 mentions = ", ".join(
                     f"<@{user_id}>" for user_id in reserved_user_ids
                 )
-                content.append(f"Reserved: {mentions}")
+                content.append(f"### RESERVED: {mentions}")
             elif not is_missingno:
                 current_hunters = self.shiny_hunters_for_spawn(
                     guild_id,
@@ -5336,7 +5336,7 @@ class PokéTwoNamingBot(commands.Cog):
         reserved_user_ids = set()
         for line in lines:
             reserve_line = re.match(
-                r"^\s*(?:reserve\s+pings|reserved)\s*:\s*(.*)$",
+                r"^\s*(?:#{1,6}\s*)?(?:reserve\s+pings|reserved)\s*:\s*(.*)$",
                 line,
                 flags=re.IGNORECASE,
             )

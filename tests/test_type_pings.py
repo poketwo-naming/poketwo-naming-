@@ -595,7 +595,7 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         content, _ = self.cog.format_spawn_prediction("Bulbasaur", 99.0, 123)
 
-        self.assertIn("Reserved: <@789>", content)
+        self.assertIn("### RESERVED: <@789>", content)
         self.assertNotIn("Type pings:", content)
 
 

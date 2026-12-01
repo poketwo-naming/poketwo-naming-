@@ -9,9 +9,8 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Form naming improvements**\n"
-    "• Electric Silvally is detected from its yellow markings.\n"
-    "• Arceus and Deerling forms get a focused image check."
+    "**Reserved naming display**\n"
+    "• Reserved Pokémon are now labeled with a `### RESERVED:` heading."
 )
 
 
