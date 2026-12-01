@@ -367,7 +367,9 @@ Ducklett, Greavard, Pancham, Pyroar, Gossifleur, Deerling seasonal forms, Luxray
 Pikipek, Smoliv, Finizen, Palafin, Hero Palafin, Squawkabilly plumage forms,
 Shaymin, Tandemaus/Maushold/Family of Three Maushold, and Applin/Dipplin) after
 adding images to their folders, rebuild the lightweight refinement file without
-retraining. Adding images alone does not update the bot's recognition data:
+retraining. Arceus and Deerling forms also use a lower focused crop, and Electric
+Silvally is checked for its yellow markings. Adding images alone does not update
+the bot's recognition data:
 
 ```bash
 python tools/build_pokemon_refinements.py

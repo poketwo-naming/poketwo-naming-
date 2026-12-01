@@ -15,11 +15,13 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pokemon_recognition import (  # noqa: E402
+    FORM_FOCUSED_CLASSES,
     FOCUSED_CROP_CLASSES,
     MOUSE_REFINEMENT_CLASSES,
     PokemonImageRecognizer,
     preprocess,
     preprocess_focused,
+    preprocess_form_focused,
     preprocess_mouse,
 )
 
@@ -64,6 +66,9 @@ DEFAULT_CLASSES = [
     "Zygarde",
     *FOCUSED_CROP_CLASSES,
 ]
+DEFAULT_CLASSES.extend(
+    name for name in FORM_FOCUSED_CLASSES if name not in DEFAULT_CLASSES
+)
 
 
 def main():
@@ -77,6 +82,7 @@ def main():
     class_ids = {str(name): i for i, name in enumerate(recognizer.classes)}
     embeddings, labels = [], []
     focused_embeddings, focused_labels = [], []
+    form_focused_embeddings, form_focused_labels = [], []
     mouse_embeddings, mouse_labels = [], []
     for name in args.classes:
         folder = Path(args.source) / name
@@ -106,6 +112,25 @@ def main():
                 )
                 focused_embeddings.append(focused_embedding.astype(np.float32))
                 focused_labels.append(class_ids[name])
+            if name in FORM_FOCUSED_CLASSES:
+                form_focused_tensor = np.expand_dims(
+                    preprocess_form_focused(image),
+                    axis=0,
+                )
+                form_focused_embedding = np.asarray(
+                    recognizer.session.run(
+                        None,
+                        {recognizer.input_name: form_focused_tensor},
+                    )[0]
+                )[0]
+                form_focused_embedding /= max(
+                    float(np.linalg.norm(form_focused_embedding)),
+                    1e-8,
+                )
+                form_focused_embeddings.append(
+                    form_focused_embedding.astype(np.float32)
+                )
+                form_focused_labels.append(class_ids[name])
             if name in MOUSE_REFINEMENT_CLASSES:
                 mouse_tensor = np.expand_dims(preprocess_mouse(image), axis=0)
                 mouse_embedding = np.asarray(
@@ -141,6 +166,40 @@ def main():
     else:
         focused_centroids = np.empty((0, recognizer.centroids.shape[1]), dtype=np.float32)
 
+    form_focused_class_ids = np.asarray(
+        [
+            class_ids[name]
+            for name in FORM_FOCUSED_CLASSES
+            if name in args.classes
+        ],
+        dtype=np.int64,
+    )
+    if len(form_focused_class_ids) < 2:
+        form_focused_class_ids = np.empty(0, dtype=np.int64)
+    if len(form_focused_class_ids) >= 2 and form_focused_embeddings:
+        form_focused_embeddings_array = np.stack(form_focused_embeddings)
+        form_focused_labels_array = np.asarray(
+            form_focused_labels,
+            dtype=np.int64,
+        )
+        form_focused_centroids = np.stack(
+            [
+                form_focused_embeddings_array[
+                    form_focused_labels_array == class_id
+                ].mean(axis=0)
+                for class_id in form_focused_class_ids
+            ]
+        )
+        form_focused_centroids /= np.maximum(
+            np.linalg.norm(form_focused_centroids, axis=1, keepdims=True),
+            1e-8,
+        )
+    else:
+        form_focused_centroids = np.empty(
+            (0, recognizer.centroids.shape[1]),
+            dtype=np.float32,
+        )
+
     if set(MOUSE_REFINEMENT_CLASSES).issubset(args.classes) and len(
         set(mouse_labels)
     ) != len(MOUSE_REFINEMENT_CLASSES):
@@ -153,6 +212,8 @@ def main():
         classes=recognizer.classes,
         focused_centroids=focused_centroids,
         focused_class_ids=focused_class_ids,
+        form_focused_centroids=form_focused_centroids,
+        form_focused_class_ids=form_focused_class_ids,
         mouse_embeddings=(
             np.stack(mouse_embeddings)
             if set(MOUSE_REFINEMENT_CLASSES).issubset(args.classes)

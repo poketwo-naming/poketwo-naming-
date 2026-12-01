@@ -13,10 +13,36 @@ RESIZE_SIZE = 232
 MEAN = np.asarray([0.485, 0.456, 0.406], dtype=np.float32)[:, None, None]
 STD = np.asarray([0.229, 0.224, 0.225], dtype=np.float32)[:, None, None]
 REFINEMENT_MATCH_THRESHOLD = 0.96
+FORM_FOCUSED_REFINEMENT_MATCH_THRESHOLD = 0.94
 MOUSE_REFINEMENT_MATCH_THRESHOLD = 0.90
 MOUSE_REFINEMENT_CLASSES = ("Tandemaus", "Maushold", "Family of Three Maushold")
 PALAFIN_MARK_PIXEL_THRESHOLD = 46
 SILVALLY_COLOR_PIXEL_THRESHOLD = 100
+SILVALLY_ELECTRIC_YELLOW_RATIO_THRESHOLD = 0.01
+FORM_FOCUSED_CLASSES = (
+    "Arceus",
+    "Bug Arceus",
+    "Dark Arceus",
+    "Dragon Arceus",
+    "Electric Arceus",
+    "Fairy Arceus",
+    "Fighting Arceus",
+    "Fire Arceus",
+    "Flying Arceus",
+    "Ghost Arceus",
+    "Grass Arceus",
+    "Ground Arceus",
+    "Ice Arceus",
+    "Poison Arceus",
+    "Psychic Arceus",
+    "Rock Arceus",
+    "Steel Arceus",
+    "Water Arceus",
+    "Autumn Deerling",
+    "Deerling",
+    "Summer Deerling",
+    "Winter Deerling",
+)
 FOCUSED_CROP_CLASSES = (
     "Finizen",
     "Palafin",
@@ -58,6 +84,15 @@ def _preprocess_focused_rgb(image: Image.Image) -> np.ndarray:
     return _preprocess_rgb(focused)
 
 
+def _preprocess_form_focused_rgb(image: Image.Image) -> np.ndarray:
+    crop_side = max(1, round(min(image.size) * 0.65))
+    left = (image.width - crop_side) // 2
+    top = round((image.height - crop_side) * 0.65)
+    top = max(0, min(image.height - crop_side, top))
+    focused = image.crop((left, top, left + crop_side, top + crop_side))
+    return _preprocess_rgb(focused)
+
+
 def _has_palafin_mark(image: Image.Image) -> bool:
     scale = RESIZE_SIZE / min(image.size)
     resized = image.resize(
@@ -76,6 +111,7 @@ def _has_palafin_mark(image: Image.Image) -> bool:
 
 
 def _silvally_color_form(image: Image.Image) -> str | None:
+    image = ImageOps.exif_transpose(image).convert("RGB")
     pixels = np.asarray(
         ImageOps.fit(image, (IMAGE_SIZE, IMAGE_SIZE), method=Image.Resampling.BILINEAR),
         dtype=np.int16,
@@ -88,6 +124,42 @@ def _silvally_color_form(image: Image.Image) -> str | None:
         return "Psychic Silvally"
     if purple >= SILVALLY_COLOR_PIXEL_THRESHOLD and purple > 3 * pink:
         return "Poison Silvally"
+
+    hsv = np.asarray(image.convert("HSV"))
+    height, width = hsv.shape[:2]
+    rows, columns = np.mgrid[:height, :width]
+    neutral = (
+        (hsv[:, :, 1] < 40)
+        & (hsv[:, :, 2] > 20)
+        & (hsv[:, :, 2] < 250)
+        & (columns > width * 0.15)
+        & (columns < width * 0.85)
+        & (rows > height * 0.04)
+        & (rows < height * 0.96)
+    )
+    ys, xs = np.where(neutral)
+    if len(xs) >= 20:
+        x_padding = round((xs.max() - xs.min() + 1) * 0.1)
+        y_padding = round((ys.max() - ys.min() + 1) * 0.1)
+        image = image.crop(
+            (
+                max(0, xs.min() - x_padding),
+                max(0, ys.min() - y_padding),
+                min(width, xs.max() + 1 + x_padding),
+                min(height, ys.max() + 1 + y_padding),
+            )
+        )
+    yellow_hsv = np.asarray(
+        ImageOps.fit(image, (128, 128), method=Image.Resampling.BILINEAR).convert(
+            "HSV"
+        )
+    )
+    hue, saturation, value = yellow_hsv.transpose(2, 0, 1)
+    yellow_ratio = np.mean(
+        (hue >= 25) & (hue <= 45) & (saturation > 40) & (value > 70)
+    )
+    if yellow_ratio >= SILVALLY_ELECTRIC_YELLOW_RATIO_THRESHOLD:
+        return "Electric Silvally"
     return None
 
 
@@ -95,6 +167,12 @@ def preprocess_focused(image: Image.Image) -> np.ndarray:
     """Zoom the centered Pokémon for fine-grained lookalike recognition."""
     image = ImageOps.exif_transpose(image).convert("RGB")
     return _preprocess_focused_rgb(image)
+
+
+def preprocess_form_focused(image: Image.Image) -> np.ndarray:
+    """Focus on lower body details used to distinguish seasonal and Arceus forms."""
+    image = ImageOps.exif_transpose(image).convert("RGB")
+    return _preprocess_form_focused_rgb(image)
 
 
 def preprocess_mouse(image: Image.Image) -> np.ndarray:
@@ -153,6 +231,16 @@ class PokemonImageRecognizer:
                 if "focused_class_ids" in refinements.files
                 else np.empty(0, dtype=np.int64)
             )
+            self.form_focused_centroids = (
+                refinements["form_focused_centroids"].astype(np.float32)
+                if "form_focused_centroids" in refinements.files
+                else np.empty((0, self.centroids.shape[1]), dtype=np.float32)
+            )
+            self.form_focused_class_ids = (
+                refinements["form_focused_class_ids"].astype(np.int64)
+                if "form_focused_class_ids" in refinements.files
+                else np.empty(0, dtype=np.int64)
+            )
             self.mouse_embeddings = (
                 refinements["mouse_embeddings"].astype(np.float32)
                 if "mouse_embeddings" in refinements.files
@@ -167,6 +255,7 @@ class PokemonImageRecognizer:
             int(label) for label in np.unique(self.refinement_labels)
         }
         self.focused_class_id_set = set(self.focused_class_ids.tolist())
+        self.form_focused_class_id_set = set(self.form_focused_class_ids.tolist())
 
     def recognize(self, image: Image.Image) -> tuple[str, float, float]:
         """Return the Pokémon class, calibrated confidence, and elapsed seconds."""
@@ -180,7 +269,55 @@ class PokemonImageRecognizer:
         top_two = np.argpartition(scores, -2)[-2:]
         second_best, best = top_two[np.argsort(scores[top_two])]
         predicted_name = str(self.classes[best])
-        if int(best) in self.focused_class_id_set:
+        if int(best) in self.form_focused_class_id_set:
+            use_form_focused = True
+            if int(best) in self.refinement_class_ids:
+                refinement_scores = np.einsum(
+                    "ij,j->i", self.refinement_embeddings, embedding
+                )
+                if (
+                    float(np.max(refinement_scores))
+                    >= FORM_FOCUSED_REFINEMENT_MATCH_THRESHOLD
+                ):
+                    sorted_indexes = np.argsort(refinement_scores)[::-1]
+                    refined_label = int(self.refinement_labels[sorted_indexes[0]])
+                    other_label_score = next(
+                        float(refinement_scores[index])
+                        for index in sorted_indexes
+                        if self.refinement_labels[index] != refined_label
+                    )
+                    predicted_name = str(self.classes[refined_label])
+                    margin = float(
+                        refinement_scores[sorted_indexes[0]] - other_label_score
+                    )
+                    use_form_focused = False
+            if use_form_focused:
+                form_focused_tensor = np.expand_dims(
+                    _preprocess_form_focused_rgb(image),
+                    axis=0,
+                )
+                form_focused_outputs = self.session.run(
+                    None,
+                    {self.input_name: form_focused_tensor},
+                )
+                form_focused_embedding = np.asarray(form_focused_outputs[0])[0]
+                form_focused_embedding /= max(
+                    float(np.linalg.norm(form_focused_embedding)),
+                    1e-8,
+                )
+                form_focused_scores = (
+                    self.form_focused_centroids @ form_focused_embedding
+                )
+                form_focused_order = np.argsort(form_focused_scores)[::-1]
+                form_focused_best = int(form_focused_order[0])
+                predicted_name = str(
+                    self.classes[self.form_focused_class_ids[form_focused_best]]
+                )
+                margin = float(
+                    form_focused_scores[form_focused_order[0]]
+                    - form_focused_scores[form_focused_order[1]]
+                )
+        elif int(best) in self.focused_class_id_set:
             focused_tensor = np.expand_dims(_preprocess_focused_rgb(image), axis=0)
             focused_outputs = self.session.run(
                 None,
@@ -236,7 +373,7 @@ class PokemonImageRecognizer:
                 predicted_name = str(self.classes[mouse_label])
                 margin = float(mouse_scores[mouse_order[0]] - other_score)
         color_override = False
-        if predicted_name in ("Psychic Silvally", "Poison Silvally"):
+        if predicted_name.endswith("Silvally"):
             color_form = _silvally_color_form(image)
             if color_form is not None and color_form != predicted_name:
                 predicted_name = color_form

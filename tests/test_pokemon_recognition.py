@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 from pokemon_recognition import PokemonImageRecognizer, preprocess, preprocess_mouse
 
@@ -25,6 +25,7 @@ class PokemonRecognitionTests(unittest.TestCase):
         self.recognizer.refinement_labels = np.array([], dtype=np.int64)
         self.recognizer.mouse_labels = np.array([], dtype=np.int64)
         self.recognizer.focused_class_id_set = set()
+        self.recognizer.form_focused_class_id_set = set()
         self.recognizer.calibration_coefficient = 2.0
         self.recognizer.calibration_intercept = -1.0
         self.image = Image.new("RGB", (224, 224))
@@ -70,6 +71,33 @@ class PokemonRecognitionTests(unittest.TestCase):
         )
         self.assert_prediction("Second", 0.2)
         self.assertEqual(self.recognizer.session.run.call_count, 2)
+
+    def test_form_focused_prediction_and_confidence(self):
+        self.recognizer.classes = np.array(["Arceus", "Bug Arceus", "Third"])
+        self.recognizer.form_focused_class_id_set = {0, 1}
+        self.recognizer.form_focused_class_ids = np.array([0, 1])
+        self.recognizer.form_focused_centroids = np.array(
+            [[0.8, 0.0], [0.6, 0.0]], dtype=np.float32
+        )
+
+        self.assert_prediction("Arceus", 0.2)
+        self.assertEqual(self.recognizer.session.run.call_count, 2)
+
+    def test_form_focused_keeps_a_close_standard_reference(self):
+        self.recognizer.classes = np.array(["Deerling", "Autumn Deerling", "Third"])
+        self.recognizer.refinement_class_ids = {0}
+        self.recognizer.refinement_embeddings = np.array(
+            [[0.98, 0.0], [0.8, 0.0]], dtype=np.float32
+        )
+        self.recognizer.refinement_labels = np.array([0, 1])
+        self.recognizer.form_focused_class_id_set = {0, 1}
+        self.recognizer.form_focused_class_ids = np.array([0, 1])
+        self.recognizer.form_focused_centroids = np.array(
+            [[0.0, 1.0], [1.0, 0.0]], dtype=np.float32
+        )
+
+        self.assert_prediction("Deerling", 0.18)
+        self.assertEqual(self.recognizer.session.run.call_count, 1)
 
     def test_palafin_mark_overrides_finizen_prediction(self):
         self.recognizer.classes = np.array(["Finizen", "Palafin", "Third"])
@@ -118,6 +146,20 @@ class PokemonRecognitionTests(unittest.TestCase):
                 name, confidence, _ = self.recognizer.recognize(image)
                 self.assertEqual(name, expected)
                 self.assertLessEqual(confidence, 50)
+
+    def test_yellow_silvally_accents_correct_electric_form(self):
+        self.recognizer.classes = np.array(
+            ["Bug Silvally", "Electric Silvally", "Third"]
+        )
+        image = Image.new("RGB", (224, 224), (20, 120, 20))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((65, 45, 158, 180), fill=(120, 120, 120))
+        draw.rectangle((120, 70, 155, 100), fill=(255, 220, 0))
+
+        name, confidence, _ = self.recognizer.recognize(image)
+
+        self.assertEqual(name, "Electric Silvally")
+        self.assertLessEqual(confidence, 50)
 
     def test_silvally_ambiguous_color_keeps_model_prediction(self):
         self.recognizer.classes = np.array(
