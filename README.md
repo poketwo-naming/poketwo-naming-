@@ -127,6 +127,7 @@ channel renames; errors are logged.
 | `v!export_training` | `v!export_training` | Download reviewed images for retraining |
 | `v!help [page]` | `v!help 1` | Paginated command explanations |
 | `v!commands [page]` | `v!commands 1` | Categorized command list |
+| `v!moveset <pokemon>` or `v!ms <pokemon>` | `v!moveset Pikachu` | Show all moves a Pokémon can learn, organized by level and method |
 | `v!box` | `v!box` | Show all boxes and how full they are (limit 7,500 each) |
 | `v!box create <name>` | `v!box create Daycare` | Make a new box |
 | `v!box append [box] [--c]` | Reply to a Pokétwo list with `v!box append Daycare` | Append the current page and follow page arrows; `--c` clears the box first |

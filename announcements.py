@@ -9,11 +9,11 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Global shiny hunt and collection sync**\n"
-    "• Use `v!gsh` or `v!gcl` to copy this server's shiny hunt or collection "
-    "to every server and keep future changes synced.\n"
-    "• Use `v!gsync` to turn either sync or both on or off. Turning sync on "
-    "replaces the other servers' data with this server's current data."
+    "**Pokémon moveset command**\n"
+    "• Use `v!moveset <pokémon>` or `v!ms <pokémon>` to view all moves a Pokémon "
+    "can learn, organized by level and method.\n"
+    "• Results are paginated and show moves across recent game versions "
+    "(Sword/Shield, Scarlet/Violet, Brilliant Diamond/Shining Pearl)."
 )
 
 

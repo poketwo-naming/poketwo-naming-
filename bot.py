@@ -387,6 +387,12 @@ COMMAND_CATALOG = (
         "Manages dex pings, catch goals, 1/2/5/10/all targets, and the queue.",
     ),
     (
+        "Info",
+        "v!moveset <pokemon>",
+        "Show all moves a Pokémon can learn and the levels when available.",
+    ),
+    ("Info", "v!ms <pokemon>", "Alias for `v!moveset`."),
+    (
         "Administration",
         "v!permission <role_id>",
         "Assigns the restricted-command role. Server administrators only.",
@@ -7277,6 +7283,172 @@ class PokéTwoNamingBot(commands.Cog):
         view.message = await ctx.send(embed=embed, view=view)
         view.last_embed = embed.to_dict()
         self.dex_tracking_service.settings_views.add(view)
+
+    @commands.command(name="moveset", aliases=["ms"])
+    async def moveset(self, ctx, *, pokemon_input: str = ""):
+        """Show all moves a Pokémon can learn and the levels when available."""
+        pokemon_input = pokemon_input.strip()
+        if not pokemon_input:
+            await ctx.send("Usage: `v!moveset <pokemon>`")
+            return
+
+        pokemon_name = self.resolve_pokemon_name(pokemon_input)
+        if pokemon_name is None:
+            await ctx.send(f"❌ Unknown Pokémon: `{pokemon_input}`")
+            return
+
+        try:
+            moveset_data = await self._fetch_pokemon_moveset(pokemon_name)
+        except Exception as error:
+            logging.getLogger(__name__).exception("Could not fetch moveset for %s", pokemon_name)
+            await ctx.send(f"❌ Could not fetch moveset data for **{pokemon_name}**.")
+            return
+
+        if not moveset_data:
+            await ctx.send(f"❌ No moves found for **{pokemon_name}**.")
+            return
+
+        embeds = self._build_moveset_embeds(pokemon_name, moveset_data)
+        if not embeds:
+            await ctx.send(f"❌ Could not build moveset display for **{pokemon_name}**.")
+            return
+
+        await ctx.send(
+            embed=embeds[0],
+            view=ReserveListView(ctx.author.id, embeds),
+        )
+
+    async def _fetch_pokemon_moveset(self, pokemon_name: str) -> list[dict]:
+        """Fetch a Pokémon's moveset from PokéAPI, organized by level and type."""
+        try:
+            pokemon_id = self.pokemon_species.get(pokemon_name)
+            if pokemon_id == "MissingNo" or pokemon_id is None:
+                return []
+
+            if not self.http_session:
+                return []
+
+            async with self.http_session.get(
+                f"https://pokeapi.co/api/v2/pokemon/{pokemon_id}",
+                timeout=aiohttp.ClientTimeout(total=5),
+            ) as resp:
+                if resp.status != 200:
+                    return []
+                data = await resp.json()
+
+            moves_by_level: dict[int | str, dict] = {}
+
+            for move_info in data.get("moves", []):
+                move_name = move_info["move"]["name"]
+                type_color = await self._get_move_type_color(move_info["move"]["url"])
+
+                for version_detail in move_info.get("version_group_details", []):
+                    if version_detail["version_group"]["name"] not in (
+                        "sword-shield",
+                        "scarlet-violet",
+                        "brilliant-diamond-shining-pearl",
+                    ):
+                        continue
+
+                    level = version_detail.get("level_learned_at", 0)
+                    method = version_detail.get("move_learn_method", {}).get("name", "")
+
+                    display_level = f"Level {level}" if level > 0 else method.title()
+
+                    if display_level not in moves_by_level:
+                        moves_by_level[display_level] = {}
+
+                    if move_name not in moves_by_level[display_level]:
+                        moves_by_level[display_level][move_name] = type_color
+
+            level_order = []
+            for key in sorted(
+                moves_by_level.keys(),
+                key=lambda x: (
+                    0 if isinstance(x, int) else 999999,
+                    int(x.split()[-1]) if x.startswith("Level") else 999999,
+                ),
+            ):
+                level_order.append(key)
+
+            return [
+                {"level": level, "moves": moves_by_level[level]}
+                for level in level_order
+            ]
+        except (aiohttp.ClientError, asyncio.TimeoutError, KeyError):
+            logging.getLogger(__name__).exception("PokéAPI request failed for %s", pokemon_name)
+            return []
+
+    async def _get_move_type_color(self, move_url: str) -> str:
+        """Fetch a move's type emoji color code."""
+        try:
+            if not self.http_session:
+                return "⚪"
+
+            async with self.http_session.get(
+                move_url,
+                timeout=aiohttp.ClientTimeout(total=2),
+            ) as resp:
+                if resp.status != 200:
+                    return "⚪"
+                move_data = await resp.json()
+                move_type = move_data.get("type", {}).get("name", "normal")
+                return self._type_to_emoji(move_type)
+        except (aiohttp.ClientError, asyncio.TimeoutError, KeyError):
+            return "⚪"
+
+    @staticmethod
+    def _type_to_emoji(pokemon_type: str) -> str:
+        """Return a type emoji representation."""
+        type_emojis = {
+            "normal": "⚪",
+            "fire": "🔥",
+            "water": "💧",
+            "electric": "⚡",
+            "grass": "🌿",
+            "ice": "❄️",
+            "fighting": "👊",
+            "poison": "☠️",
+            "ground": "⛰️",
+            "flying": "🕊️",
+            "psychic": "🧠",
+            "bug": "🐛",
+            "rock": "🪨",
+            "ghost": "👻",
+            "dragon": "🐉",
+            "dark": "🌑",
+            "steel": "⚙️",
+            "fairy": "✨",
+        }
+        return type_emojis.get(pokemon_type, "⚪")
+
+    def _build_moveset_embeds(
+        self, pokemon_name: str, moveset_data: list[dict]
+    ) -> list[discord.Embed]:
+        """Build paginated embed pages for a Pokémon's moveset."""
+        embeds = []
+        moves_per_page = 20
+
+        for level_data in moveset_data:
+            level = level_data["level"]
+            moves = level_data["moves"]
+
+            move_lines = []
+            for move_name, move_type in sorted(moves.items()):
+                display_name = move_name.replace("-", " ").title()
+                move_lines.append(f"{move_type} **{display_name}**")
+
+            for page_start in range(0, len(move_lines), moves_per_page):
+                page_moves = move_lines[page_start : page_start + moves_per_page]
+                embed = discord.Embed(
+                    title=f"{pokemon_name} — Moveset",
+                    description=f"**{level}**\n" + "\n".join(page_moves),
+                    color=discord.Color.blue(),
+                )
+                embed.set_footer(text=f"Showing moves Pokémon can learn at {level}")
+                embeds.append(embed)
+
+        return embeds
 
     @commands.group(name="cl", invoke_without_command=True)
     async def collection(self, ctx):
