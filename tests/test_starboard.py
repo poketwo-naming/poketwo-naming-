@@ -178,6 +178,28 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
             "shiny%20Origami%20Kartana.png",
         )
 
+    async def test_event_forms_use_matching_custom_artwork(self):
+        event_names = (
+            "Clockwork Raticate",
+            "Knitting Spinarak",
+            "Pottery Grimer",
+            "Woodworking Phantump",
+        )
+        for index, pokemon_name in enumerate(event_names, 1):
+            self.message.id += index
+            self.message.content = (
+                f"Congratulations <@999>! You caught a Level 20 "
+                f"{pokemon_name} (91.00%)!"
+            )
+            await self.service.handle(self.message)
+            embed = self.channels[3].send.await_args.kwargs["embed"]
+            expected_name = pokemon_name.replace(" ", "%20")
+            self.assertTrue(
+                embed.thumbnail.url.endswith(
+                    f"/pokemon_sprites/{expected_name}.png"
+                )
+            )
+
     async def test_christmas_theme_preserves_shiny_board_and_covers_gmax(self):
         self.cog.bot_state["guild_settings"]["123"]["naming"] = {
             "sprite_theme": "christmas"

@@ -9,11 +9,11 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Event Pokémon recognition**\n"
+    "**Event Pokémon recognition and artwork**\n"
     "• Added recognition for Clockwork Raticate, Knitting Spinarak, "
     "Origami Kartana, Pottery Grimer, and Woodworking Phantump.\n"
-    "• These event Pokémon now use their full event names instead of being "
-    "mistaken for their regular base forms."
+    "• Improved their recognition with additional examples and added their "
+    "custom event artwork, including shiny Origami Kartana."
 )
 
 
