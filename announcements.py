@@ -9,11 +9,10 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Faster spawn responses**\n"
-    "• Spawn responses now reuse indexed event artwork instead of repeatedly "
-    "scanning sprite folders.\n"
-    "• Shiny-hunt lookups avoid duplicate tracking scans, and `v!tz` now avoids "
-    "cities about to change day/night phase."
+    "**Improved event Pokémon recognition**\n"
+    "• Added more training examples for Origami Kartana and Pottery Grimer.\n"
+    "• Their event forms should now be identified more consistently instead of "
+    "being mistaken for similar Pokémon."
 )
 
 
