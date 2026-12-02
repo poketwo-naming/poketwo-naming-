@@ -116,6 +116,20 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotIn("file", sent)
 
+    def test_preindexed_custom_sprite_does_not_scan_the_filesystem(self):
+        self.cog.custom_sprite_files = {
+            "origami kartana.png": "Origami Kartana.png",
+            "shiny origami kartana.png": "shiny Origami Kartana.png",
+        }
+        with patch("bot.os.path.isdir") as isdir, patch(
+            "bot.os.listdir"
+        ) as listdir:
+            url = self.cog.custom_sprite_url("Origami Kartana", shiny=True)
+
+        self.assertTrue(url.endswith("/shiny%20Origami%20Kartana.png"))
+        isdir.assert_not_called()
+        listdir.assert_not_called()
+
     async def test_normal_spawn_records_network_timings(self):
         self.recognize.return_value = ("Pikachu", 99.0, 0.02)
         self.cog.pokemon_sprite_ids["Pikachu"] = 25

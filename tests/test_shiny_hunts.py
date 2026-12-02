@@ -131,6 +131,23 @@ class ShinyHuntTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("### RESERVED: <@789>", content)
         self.assertNotIn("<@456>", content)
 
+    async def test_spawn_output_reuses_precomputed_shiny_hunters(self):
+        self.cog.bot_state["reserves"] = {}
+        self.cog.bot_state["collections"] = {}
+        self.cog.pokemon_types = {"Alolan Meowth": []}
+        self.cog.pokemon_best_names = {"Alolan Meowth": "Meowth"}
+        self.cog.shiny_hunters_for_spawn = Mock(return_value=["456"])
+
+        content, _ = self.cog.format_spawn_prediction(
+            "Alolan Meowth",
+            90,
+            123,
+            shiny_hunters=["456"],
+        )
+
+        self.assertIn("Shiny hunt pings: <@456>", content)
+        self.cog.shiny_hunters_for_spawn.assert_not_called()
+
     async def test_unknown_all_forms_does_not_change_existing_hunt(self):
         await self.command("Meowth")
         await self.command("all NotAPokemon")

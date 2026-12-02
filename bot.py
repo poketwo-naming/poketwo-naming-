@@ -2,7 +2,7 @@
 Pokétwo Naming Bot - Core bot functionality for naming Pokémon
 """
 from collections import OrderedDict, deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
@@ -132,6 +132,7 @@ TIMEZONE_PHASE_EMOJIS = {
     "dawn": "🌅",
     "dusk": "🌇",
 }
+TIMEZONE_PHASE_STABILITY = timedelta(minutes=30)
 RESERVE_CATEGORY_PRICES = {
     "gmax": 35_000,
     "eevos": 35_000,
@@ -508,10 +509,14 @@ def find_place_for_phase(
     phase: str,
     now: datetime | None = None,
 ) -> str | None:
-    """Return one known place currently in the requested local-time phase."""
+    """Return a place that remains in the requested phase long enough to use."""
     current_time = now or datetime.now(timezone.utc)
+    future_time = current_time + TIMEZONE_PHASE_STABILITY
     for place, timezone_name in timezone_locations():
-        if phase_at_location_time(current_time, timezone_name) == phase:
+        if (
+            phase_at_location_time(current_time, timezone_name) == phase
+            and phase_at_location_time(future_time, timezone_name) == phase
+        ):
             return place
     return None
 
@@ -2804,6 +2809,8 @@ class PokéTwoNamingBot(commands.Cog):
         self.model_load_seconds = perf_counter() - model_started
         self.json_load_seconds = 0.0
         self.http_session = None
+        self.custom_sprite_files = self.load_sprite_files("pokemon_sprites")
+        self.christmas_sprite_files = self.load_sprite_files("Christmas_Sprites")
         self.spawn_response_times = deque(maxlen=100)
         self.inference_times = deque(maxlen=100)
         self.image_download_times = deque(maxlen=100)
@@ -2904,6 +2911,18 @@ class PokéTwoNamingBot(commands.Cog):
         self, pokemon_name: str, shiny: bool = False
     ) -> str | None:
         """Return the custom sprite URL for a Pokémon if available."""
+        files = getattr(self, "custom_sprite_files", None)
+        if files is not None:
+            filename = (
+                files.get(f"shiny {pokemon_name}.png".casefold())
+                if shiny
+                else None
+            )
+            if filename is None:
+                filename = files.get(f"{pokemon_name}.png".casefold())
+            if filename is None:
+                return None
+            return f"{CUSTOM_SPRITE_BASE_URL}/{quote(filename)}"
         if shiny:
             shiny_url = self.sprite_url(
                 f"shiny {pokemon_name}",
@@ -2925,9 +2944,27 @@ class PokéTwoNamingBot(commands.Cog):
         )
         if settings.get("sprite_theme", "normal") != "christmas":
             return None
+        files = getattr(self, "christmas_sprite_files", None)
+        if files is not None:
+            filename = files.get(f"{pokemon_name}.png".casefold())
+            if filename is None:
+                return None
+            return f"{CHRISTMAS_SPRITE_BASE_URL}/{quote(filename)}"
         return self.sprite_url(
             pokemon_name, "Christmas_Sprites", CHRISTMAS_SPRITE_BASE_URL
         )
+
+    @staticmethod
+    def load_sprite_files(sprite_directory: str) -> dict[str, str]:
+        """Index available sprite filenames once at startup."""
+        if not os.path.isdir(sprite_directory):
+            return {}
+        return {
+            entry.casefold(): entry
+            for entry in os.listdir(sprite_directory)
+            if entry.lower().endswith(".png")
+            and os.path.isfile(os.path.join(sprite_directory, entry))
+        }
 
     @staticmethod
     def sprite_url(pokemon_name: str, sprite_directory: str, base_url: str) -> str | None:
@@ -3057,9 +3094,10 @@ class PokéTwoNamingBot(commands.Cog):
                 )
                 content.append(f"### RESERVED: {mentions}")
             elif not is_missingno:
-                current_hunters = self.shiny_hunters_for_spawn(
-                    guild_id,
-                    pokemon_name,
+                current_hunters = (
+                    []
+                    if shiny_hunters is not None
+                    else self.shiny_hunters_for_spawn(guild_id, pokemon_name)
                 )
                 shiny_hunters = list(
                     dict.fromkeys((shiny_hunters or []) + current_hunters)

@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -106,9 +106,21 @@ class TimezoneCommandTests(unittest.IsolatedAsyncioTestCase):
                     any(
                         candidate == place
                         and phase_at_location_time(now, timezone_name) == phase
+                        and phase_at_location_time(
+                            now + timedelta(minutes=30),
+                            timezone_name,
+                        ) == phase
                         for candidate, timezone_name in locations
                     ),
                 )
+
+    def test_selected_place_does_not_change_phase_immediately(self):
+        now = datetime(2026, 12, 2, 22, 30, tzinfo=timezone.utc)
+        with patch(
+            "bot.timezone_locations",
+            return_value=(("Mexico City", "America/Mexico_City"),),
+        ):
+            self.assertIsNone(find_place_for_phase("day", now))
 
 
 if __name__ == "__main__":
