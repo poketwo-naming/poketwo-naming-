@@ -164,19 +164,28 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
             expected,
         )
 
-    async def test_event_sprite_uses_matching_shiny_artwork(self):
-        self.message.content = (
-            "Congratulations <@999>! You caught a Level 20 "
-            "Origami Kartana (91.00%)!\nThese colors seem unusual... ✨"
+    async def test_event_sprites_use_matching_shiny_artwork(self):
+        event_names = (
+            "Clockwork Alolan Raticate",
+            "Knitting Spinarak ft. Pincurchin",
+            "Origami Kartana",
+            "Pottery Alolan Grimer",
+            "Woodworking Phantump",
         )
-        await self.service.handle(self.message)
-        embed = self.channels[2].send.await_args.kwargs["embed"]
-        self.assertEqual(
-            embed.thumbnail.url,
-            "https://raw.githubusercontent.com/poketwo-naming/"
-            "poketwo-naming-/main/pokemon_sprites/"
-            "shiny%20Origami%20Kartana.png",
-        )
+        for index, pokemon_name in enumerate(event_names, 1):
+            self.message.id += index
+            self.message.content = (
+                f"Congratulations <@999>! You caught a Level 20 "
+                f"{pokemon_name} (91.00%)!\nThese colors seem unusual... ✨"
+            )
+            await self.service.handle(self.message)
+            embed = self.channels[2].send.await_args.kwargs["embed"]
+            self.assertTrue(
+                embed.thumbnail.url.endswith(
+                    f"/pokemon_sprites/shiny%20"
+                    f"{pokemon_name.replace(' ', '%20')}.png"
+                )
+            )
 
     async def test_event_forms_use_matching_custom_artwork(self):
         event_names = (
