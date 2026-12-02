@@ -27,13 +27,18 @@ EXTRA_ALIASES = {
 }
 CUSTOM_SPECIES = {
     "Chef Dente": "greedent",
+    "Clockwork Raticate": "raticate-alola",
+    "Knitting Spinarak": "spinarak",
     "MissingNo": "MissingNo",
     "Mosslax": "snorlax",
+    "Origami Kartana": "kartana",
     "Peakychu": "pikachu",
+    "Pottery Grimer": "grimer-alola",
     "Rotom Drone": "rotom",
     "Rotom Phone": "rotom",
     "Rotom Pokédex": "rotom",
     "Smearguru": "smeargle",
+    "Woodworking Phantump": "phantump",
 }
 CATCH_NAME_OVERRIDES = {
     "Archen": "aken",

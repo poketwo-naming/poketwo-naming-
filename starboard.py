@@ -338,7 +338,9 @@ class StarboardService:
             return embed
         sprite_id = (GMAX_IDS.get(sprite_name.casefold()) if kind == "gmax" else None)
         custom_sprite = (
-            self.cog.custom_sprite_url(sprite_name) if sprite_id is None else None
+            self.cog.custom_sprite_url(sprite_name, shiny=catch.shiny)
+            if sprite_id is None
+            else None
         )
         if custom_sprite is not None:
             embed.set_thumbnail(url=custom_sprite)

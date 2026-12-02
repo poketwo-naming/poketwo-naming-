@@ -102,23 +102,33 @@ CANONICAL_OVERRIDES.update(
 # Pokétwo event forms have no official PokéAPI entry.
 CUSTOM_TYPES = {
     "Chef Dente": ["normal"],
+    "Clockwork Raticate": ["dark", "normal"],
+    "Knitting Spinarak": ["bug", "poison"],
     "MissingNo": ["normal"],
     "Mosslax": ["grass", "normal"],
+    "Origami Kartana": ["grass", "steel"],
     "Peakychu": ["electric"],
+    "Pottery Grimer": ["dark", "poison"],
     "Rotom Drone": ["electric", "ghost"],
     "Rotom Phone": ["electric", "ghost"],
     "Rotom Pokédex": ["electric", "ghost"],
     "Smearguru": ["normal"],
+    "Woodworking Phantump": ["ghost", "grass"],
 }
 CUSTOM_SPRITE_IDENTIFIERS = {
     "Chef Dente": "greedent",
+    "Clockwork Raticate": "raticate-alola",
+    "Knitting Spinarak": "spinarak",
     "Mosslax": "snorlax",
+    "Origami Kartana": "kartana",
     "Peakychu": "pikachu",
+    "Pottery Grimer": "grimer-alola",
     "Rotom Drone": "rotom",
     "Rotom Phone": "rotom",
     "Rotom Pokédex": "rotom",
     "Ride Cyclizar": "cyclizar",
     "Smearguru": "smeargle",
+    "Woodworking Phantump": "phantump",
 }
 
 REGION_SUFFIXES = {

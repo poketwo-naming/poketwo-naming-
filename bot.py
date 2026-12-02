@@ -2900,8 +2900,18 @@ class PokéTwoNamingBot(commands.Cog):
             return self.class_names.get(nidoran_genders[normalized])
         return self.pokemon_aliases.get(normalized)
 
-    def custom_sprite_url(self, pokemon_name: str) -> str | None:
+    def custom_sprite_url(
+        self, pokemon_name: str, shiny: bool = False
+    ) -> str | None:
         """Return the custom sprite URL for a Pokémon if available."""
+        if shiny:
+            shiny_url = self.sprite_url(
+                f"shiny {pokemon_name}",
+                "pokemon_sprites",
+                CUSTOM_SPRITE_BASE_URL,
+            )
+            if shiny_url is not None:
+                return shiny_url
         return self.sprite_url(pokemon_name, "pokemon_sprites", CUSTOM_SPRITE_BASE_URL)
 
     def christmas_sprite_url(self, pokemon_name: str, guild_id: int | None) -> str | None:

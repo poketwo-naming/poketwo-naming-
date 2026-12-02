@@ -164,6 +164,20 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
             expected,
         )
 
+    async def test_event_sprite_uses_matching_shiny_artwork(self):
+        self.message.content = (
+            "Congratulations <@999>! You caught a Level 20 "
+            "Origami Kartana (91.00%)!\nThese colors seem unusual... ✨"
+        )
+        await self.service.handle(self.message)
+        embed = self.channels[2].send.await_args.kwargs["embed"]
+        self.assertEqual(
+            embed.thumbnail.url,
+            "https://raw.githubusercontent.com/poketwo-naming/"
+            "poketwo-naming-/main/pokemon_sprites/"
+            "shiny%20Origami%20Kartana.png",
+        )
+
     async def test_christmas_theme_preserves_shiny_board_and_covers_gmax(self):
         self.cog.bot_state["guild_settings"]["123"]["naming"] = {
             "sprite_theme": "christmas"

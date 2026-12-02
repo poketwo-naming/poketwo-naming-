@@ -660,6 +660,10 @@
   "Clobbopus": [
     "fighting"
   ],
+  "Clockwork Raticate": [
+    "dark",
+    "normal"
+  ],
   "Clodsire": [
     "poison",
     "ground"
@@ -2096,6 +2100,10 @@
   "Klinklang": [
     "steel"
   ],
+  "Knitting Spinarak": [
+    "bug",
+    "poison"
+  ],
   "Koffing": [
     "poison"
   ],
@@ -2741,6 +2749,10 @@
     "fire",
     "flying"
   ],
+  "Origami Kartana": [
+    "grass",
+    "steel"
+  ],
   "Orthworm": [
     "steel"
   ],
@@ -2976,6 +2988,10 @@
   ],
   "Porygon2": [
     "normal"
+  ],
+  "Pottery Grimer": [
+    "dark",
+    "poison"
   ],
   "Primarina": [
     "water",
@@ -4349,6 +4365,10 @@
   "Woobat": [
     "psychic",
     "flying"
+  ],
+  "Woodworking Phantump": [
+    "ghost",
+    "grass"
   ],
   "Wooloo": [
     "normal"

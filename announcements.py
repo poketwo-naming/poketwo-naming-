@@ -9,11 +9,11 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Tracking search command**\n"
-    "• In <#1577775166736310433>, post your lists as `Shinyhunt: Pokémon, Pokémon` "
-    "and `Collection: Pokémon, Pokémon`.\n"
-    "• Use `v!search <pokemon>` or `v!search <user>` to view only those channel "
-    "lists. Results do not ping anyone."
+    "**Event Pokémon recognition**\n"
+    "• Added recognition for Clockwork Raticate, Knitting Spinarak, "
+    "Origami Kartana, Pottery Grimer, and Woodworking Phantump.\n"
+    "• These event Pokémon now use their full event names instead of being "
+    "mistaken for their regular base forms."
 )
 
 
