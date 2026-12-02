@@ -53,6 +53,7 @@ FFA_REVIEW_CHANNEL_ID = 1572693324815667270
 FFA_REVIEW_ROLE_ID = 1574935908153557103
 FFA_ANNOUNCEMENT_CHANNEL_ID = 1531481080618680556
 FFA_ROLE_ID = 1532824522120495296
+SEARCH_CHANNEL_ID = 1577775166736310433
 INCENSE_INACTIVITY_SECONDS = float(
     os.getenv("INCENSE_INACTIVITY_SECONDS", "90")
 )
@@ -238,6 +239,11 @@ COMMAND_CATALOG = (
         "Finds one place currently in that local-time phase and gives a Pokétwo command.",
     ),
     ("General", "v!sr <pokemon>", "Shows a Pokémon's spawn rate and artwork."),
+    (
+        "General",
+        "v!search <pokemon|user>",
+        "Lists shiny hunters and collectors by Pokémon or by member.",
+    ),
     (
         "Reservations",
         "v!report",
@@ -3218,6 +3224,76 @@ class PokéTwoNamingBot(commands.Cog):
         """Return whether a user receives pings of this kind (default: yes)."""
         muted = self.bot_state.get("afk", {}).get(str(user_id), {})
         return not muted.get(kind, False)
+
+    @staticmethod
+    def find_search_member(guild, query: str):
+        """Resolve a guild member by ID, mention, username, or display name."""
+        stripped = query.strip()
+        mention = re.fullmatch(r"<@!?(\d+)>", stripped)
+        user_id = mention.group(1) if mention else stripped
+        if user_id.isdigit() and callable(getattr(guild, "get_member", None)):
+            member = guild.get_member(int(user_id))
+            if member is not None:
+                return member
+
+        normalized = stripped.removeprefix("@").casefold()
+        matches = [
+            member
+            for member in getattr(guild, "members", [])
+            if normalized
+            in {
+                str(getattr(member, "name", "")).casefold(),
+                str(getattr(member, "display_name", "")).casefold(),
+                str(getattr(member, "global_name", "")).casefold(),
+            }
+        ]
+        return matches[0] if len(matches) == 1 else None
+
+    @staticmethod
+    def search_member_label(guild, user_id: str) -> str:
+        """Return mention-safe display text for a stored member ID."""
+        member = (
+            guild.get_member(int(user_id))
+            if user_id.isdigit() and callable(getattr(guild, "get_member", None))
+            else None
+        )
+        if member is None:
+            return f"Unknown member ({user_id})"
+        return discord.utils.escape_mentions(str(member.display_name))
+
+    @staticmethod
+    def build_tracking_search_embeds(
+        title: str,
+        shiny_hunt_lines: list[str],
+        collection_lines: list[str],
+    ) -> list[discord.Embed]:
+        """Build paginated tracking search results without mentionable content."""
+        page_size = 20
+        page_count = max(
+            1,
+            (len(shiny_hunt_lines) + page_size - 1) // page_size,
+            (len(collection_lines) + page_size - 1) // page_size,
+        )
+        embeds = []
+        for page_index in range(page_count):
+            start = page_index * page_size
+            shiny_page = shiny_hunt_lines[start : start + page_size]
+            collection_page = collection_lines[start : start + page_size]
+            embed = discord.Embed(title=title, color=discord.Color.blurple())
+            embed.add_field(
+                name="Shiny hunt",
+                value="\n".join(shiny_page) if shiny_page else "None",
+                inline=False,
+            )
+            embed.add_field(
+                name="Collection",
+                value="\n".join(collection_page) if collection_page else "None",
+                inline=False,
+            )
+            if page_count > 1:
+                embed.set_footer(text=f"Page {page_index + 1}/{page_count}")
+            embeds.append(embed)
+        return embeds
 
     def type_ping_types(
         self,
@@ -7632,6 +7708,119 @@ class PokéTwoNamingBot(commands.Cog):
         self.save_bot_state()
         await ctx.send(
             f"✅ Cleared **{len(collection)}** Pokémon from your collection."
+        )
+
+    @commands.command(name="search")
+    async def search_tracking(self, ctx, *, query: str = ""):
+        """Search shiny hunts and collections by Pokémon or member."""
+        if ctx.guild is None:
+            await ctx.send("Tracking search can only be used inside a server.")
+            return
+        if ctx.channel.id != SEARCH_CHANNEL_ID:
+            await ctx.send(
+                f"This command can only be used in <#{SEARCH_CHANNEL_ID}>.",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            return
+
+        query = query.strip()
+        if not query:
+            await ctx.send("Usage: `v!search <pokemon|user>`")
+            return
+
+        pokemon_name = self.resolve_pokemon_name(query)
+        member = (
+            None
+            if pokemon_name is not None
+            else self.find_search_member(ctx.guild, query)
+        )
+        if member is not None:
+            user_id = str(member.id)
+            hunt = self.bot_state.get("shiny_hunts", {}).get(
+                str(ctx.guild.id), {}
+            ).get(user_id)
+            shiny_hunt_lines = (
+                [
+                    "• "
+                    + shiny_hunt_label(
+                        hunt.get("pokemon"),
+                        hunt.get("all_forms", False),
+                    )
+                ]
+                if hunt and hunt.get("pokemon")
+                else []
+            )
+            collection_lines = [
+                f"• {name}"
+                for name in sorted(
+                    self.bot_state.get("collections", {})
+                    .get(str(ctx.guild.id), {})
+                    .get(user_id, []),
+                    key=str.casefold,
+                )
+            ]
+            title = f"{discord.utils.escape_mentions(member.display_name)}'s Tracking"
+        elif pokemon_name is not None:
+            species_id = self.pokemon_species.get(pokemon_name)
+            guild_hunts = self.bot_state.get("shiny_hunts", {}).get(
+                str(ctx.guild.id), {}
+            )
+            hunter_ids = [
+                user_id
+                for user_id, hunt in guild_hunts.items()
+                if (
+                    hunt.get("pokemon") == pokemon_name
+                    or (
+                        hunt.get("all_forms", False)
+                        and species_id is not None
+                        and self.pokemon_species.get(hunt.get("pokemon")) == species_id
+                    )
+                )
+                and ctx.guild.get_member(int(user_id)) is not None
+            ]
+            owner_ids = [
+                user_id
+                for user_id, pokemon_names in self.bot_state.get("collections", {})
+                .get(str(ctx.guild.id), {})
+                .items()
+                if pokemon_name in pokemon_names
+                and ctx.guild.get_member(int(user_id)) is not None
+            ]
+            shiny_hunt_lines = [
+                "• " + self.search_member_label(ctx.guild, user_id)
+                for user_id in sorted(
+                    hunter_ids,
+                    key=lambda user_id: self.search_member_label(
+                        ctx.guild, user_id
+                    ).casefold(),
+                )
+            ]
+            collection_lines = [
+                "• " + self.search_member_label(ctx.guild, user_id)
+                for user_id in sorted(
+                    owner_ids,
+                    key=lambda user_id: self.search_member_label(
+                        ctx.guild, user_id
+                    ).casefold(),
+                )
+            ]
+            title = f"{pokemon_name} Tracking"
+        else:
+            await ctx.send(
+                f"❌ Could not find a Pokémon or server member matching `{query}`.",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            return
+
+        embeds = self.build_tracking_search_embeds(
+            title,
+            shiny_hunt_lines,
+            collection_lines,
+        )
+        await ctx.send(
+            embed=embeds[0],
+            view=ReserveListView(ctx.author.id, embeds),
+            allowed_mentions=discord.AllowedMentions.none(),
         )
 
     @commands.command(name="apislow")

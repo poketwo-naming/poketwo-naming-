@@ -9,11 +9,11 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**More accurate Finizen and Palafin recognition**\n"
-    "• Spawn recognition now checks pink details for a surrounding grey belly "
-    "ring before identifying a Pokémon as Palafin.\n"
-    "• Vivillon also safely falls back to the normal recognition result if the "
-    "extra check cannot process a spawn image."
+    "**Tracking search command**\n"
+    "• Use `v!search <pokemon>` in <#1577775166736310433> to see who is shiny "
+    "hunting or collecting that Pokémon.\n"
+    "• Use `v!search <user>` in the same channel to see that member's shiny hunt "
+    "and collection. Search results do not ping anyone."
 )
 
 
