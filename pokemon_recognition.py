@@ -1,11 +1,12 @@
 """Pokémon spawn image recognition using a compact ONNX encoder."""
 
+from collections import deque
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
 import onnxruntime as ort
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps
 
 
 IMAGE_SIZE = 224
@@ -16,7 +17,10 @@ REFINEMENT_MATCH_THRESHOLD = 0.96
 FORM_FOCUSED_REFINEMENT_MATCH_THRESHOLD = 0.94
 MOUSE_REFINEMENT_MATCH_THRESHOLD = 0.90
 MOUSE_REFINEMENT_CLASSES = ("Tandemaus", "Maushold", "Family of Three Maushold")
-PALAFIN_MARK_PIXEL_THRESHOLD = 46
+PALAFIN_MIN_BLOB_PIXELS = 25
+PALAFIN_RING_INNER_RADIUS = 1
+PALAFIN_RING_OUTER_RADIUS = 7
+PALAFIN_GREY_RING_THRESHOLD = 0.8
 SILVALLY_COLOR_PIXEL_THRESHOLD = 100
 SILVALLY_ELECTRIC_YELLOW_RATIO_THRESHOLD = 0.01
 FORM_FOCUSED_CLASSES = (
@@ -94,20 +98,65 @@ def _preprocess_form_focused_rgb(image: Image.Image) -> np.ndarray:
 
 
 def _has_palafin_mark(image: Image.Image) -> bool:
-    scale = RESIZE_SIZE / min(image.size)
-    resized = image.resize(
-        (round(image.width * scale), round(image.height * scale)),
-        Image.Resampling.BILINEAR,
+    hsv = np.asarray(image.convert("HSV"), dtype=np.float32)
+    hue, saturation, value = hsv.transpose(2, 0, 1)
+    hue *= 360 / 255
+    saturation /= 255
+    value /= 255
+    pink = (
+        ((hue >= 300) | (hue <= 20))
+        & (saturation > 0.12)
+        & (value > 0.45)
     )
-    left = (resized.width - IMAGE_SIZE) // 2
-    top = (resized.height - IMAGE_SIZE) // 2
-    pixels = np.asarray(
-        resized.crop((left, top, left + IMAGE_SIZE, top + IMAGE_SIZE)),
-        dtype=np.int16,
-    )
-    red, green, blue = pixels.transpose(2, 0, 1)
-    mark_pixels = (red > green + 15) & (blue > green + 10) & (red > 80)
-    return int(np.count_nonzero(mark_pixels)) >= PALAFIN_MARK_PIXEL_THRESHOLD
+    belly_grey = (saturation < 0.22) & (value >= 0.42) & (value <= 0.85)
+
+    remaining = pink.copy()
+    height, width = pink.shape
+    while np.any(remaining):
+        start_y, start_x = np.argwhere(remaining)[0]
+        remaining[start_y, start_x] = False
+        queue = deque([(int(start_y), int(start_x))])
+        points = []
+        while queue:
+            y, x = queue.popleft()
+            points.append((y, x))
+            for next_y in range(max(0, y - 1), min(height, y + 2)):
+                for next_x in range(max(0, x - 1), min(width, x + 2)):
+                    if remaining[next_y, next_x]:
+                        remaining[next_y, next_x] = False
+                        queue.append((next_y, next_x))
+
+        if len(points) < PALAFIN_MIN_BLOB_PIXELS:
+            continue
+
+        ys, xs = np.asarray(points, dtype=np.int64).T
+        crop_left = max(0, int(xs.min()) - PALAFIN_RING_OUTER_RADIUS)
+        crop_top = max(0, int(ys.min()) - PALAFIN_RING_OUTER_RADIUS)
+        crop_right = min(width, int(xs.max()) + PALAFIN_RING_OUTER_RADIUS + 1)
+        crop_bottom = min(height, int(ys.max()) + PALAFIN_RING_OUTER_RADIUS + 1)
+        blob = np.zeros(
+            (crop_bottom - crop_top, crop_right - crop_left), dtype=np.uint8
+        )
+        blob[ys - crop_top, xs - crop_left] = 255
+        blob_image = Image.fromarray(blob)
+        outer = np.asarray(
+            blob_image.filter(
+                ImageFilter.MaxFilter(PALAFIN_RING_OUTER_RADIUS * 2 + 1)
+            )
+        )
+        inner = np.asarray(
+            blob_image.filter(
+                ImageFilter.MaxFilter(PALAFIN_RING_INNER_RADIUS * 2 + 1)
+            )
+        )
+        ring = (outer > 0) & (inner == 0)
+        if np.any(ring):
+            grey_ratio = np.mean(
+                belly_grey[crop_top:crop_bottom, crop_left:crop_right][ring]
+            )
+            if grey_ratio >= PALAFIN_GREY_RING_THRESHOLD:
+                return True
+    return False
 
 
 def _silvally_color_form(image: Image.Image) -> str | None:

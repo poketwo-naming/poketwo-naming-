@@ -9,11 +9,10 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Pokémon moveset command**\n"
-    "• Use `v!moveset <pokémon>` or `v!ms <pokémon>` to view all moves a Pokémon "
-    "can learn, organized by level and method.\n"
-    "• Results are paginated and show moves across recent game versions "
-    "(Sword/Shield, Scarlet/Violet, Brilliant Diamond/Shining Pearl)."
+    "**More accurate Finizen and Palafin recognition**\n"
+    "• Spawn recognition now checks pink details for a surrounding grey belly "
+    "ring before identifying a Pokémon as Palafin.\n"
+    "• This reduces mistakes where Finizen is incorrectly named Palafin."
 )
 
 
