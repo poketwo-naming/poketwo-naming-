@@ -3295,6 +3295,34 @@ class PokéTwoNamingBot(commands.Cog):
             embeds.append(embed)
         return embeds
 
+    async def channel_tracking_entries(self, channel) -> dict[str, dict[str, list[str]]]:
+        """Read each member's latest tracking lists posted in the search channel."""
+        entries: dict[str, dict[str, list[str]]] = {}
+        seen: set[tuple[str, str]] = set()
+        async for message in channel.history(limit=500, oldest_first=False):
+            user_id = str(message.author.id)
+            content = str(message.content or "")
+            tracking = entries.setdefault(
+                user_id,
+                {"shiny_hunt": [], "collection": []},
+            )
+            for match in re.finditer(
+                r"^\s*(shiny\s*hunt|collection)\s*:\s*(.*?)\s*$",
+                content,
+                flags=re.IGNORECASE | re.MULTILINE,
+            ):
+                kind = (
+                    "shiny_hunt"
+                    if re.sub(r"\s+", "", match.group(1)).casefold() == "shinyhunt"
+                    else "collection"
+                )
+                if (user_id, kind) in seen:
+                    continue
+                seen.add((user_id, kind))
+                pokemon_names, _ = self.resolve_pokemon_list(match.group(2))
+                tracking[kind] = pokemon_names
+        return entries
+
     def type_ping_types(
         self,
         user_id: int,
@@ -7728,6 +7756,7 @@ class PokéTwoNamingBot(commands.Cog):
             await ctx.send("Usage: `v!search <pokemon|user>`")
             return
 
+        channel_entries = await self.channel_tracking_entries(ctx.channel)
         pokemon_name = self.resolve_pokemon_name(query)
         member = (
             None
@@ -7736,54 +7765,29 @@ class PokéTwoNamingBot(commands.Cog):
         )
         if member is not None:
             user_id = str(member.id)
-            hunt = self.bot_state.get("shiny_hunts", {}).get(
-                str(ctx.guild.id), {}
-            ).get(user_id)
-            shiny_hunt_lines = (
-                [
-                    "• "
-                    + shiny_hunt_label(
-                        hunt.get("pokemon"),
-                        hunt.get("all_forms", False),
-                    )
-                ]
-                if hunt and hunt.get("pokemon")
-                else []
+            tracking = channel_entries.get(
+                user_id,
+                {"shiny_hunt": [], "collection": []},
             )
+            shiny_hunt_lines = [
+                f"• {name}" for name in sorted(tracking["shiny_hunt"], key=str.casefold)
+            ]
             collection_lines = [
                 f"• {name}"
-                for name in sorted(
-                    self.bot_state.get("collections", {})
-                    .get(str(ctx.guild.id), {})
-                    .get(user_id, []),
-                    key=str.casefold,
-                )
+                for name in sorted(tracking["collection"], key=str.casefold)
             ]
             title = f"{discord.utils.escape_mentions(member.display_name)}'s Tracking"
         elif pokemon_name is not None:
-            species_id = self.pokemon_species.get(pokemon_name)
-            guild_hunts = self.bot_state.get("shiny_hunts", {}).get(
-                str(ctx.guild.id), {}
-            )
             hunter_ids = [
                 user_id
-                for user_id, hunt in guild_hunts.items()
-                if (
-                    hunt.get("pokemon") == pokemon_name
-                    or (
-                        hunt.get("all_forms", False)
-                        and species_id is not None
-                        and self.pokemon_species.get(hunt.get("pokemon")) == species_id
-                    )
-                )
+                for user_id, tracking in channel_entries.items()
+                if pokemon_name in tracking["shiny_hunt"]
                 and ctx.guild.get_member(int(user_id)) is not None
             ]
             owner_ids = [
                 user_id
-                for user_id, pokemon_names in self.bot_state.get("collections", {})
-                .get(str(ctx.guild.id), {})
-                .items()
-                if pokemon_name in pokemon_names
+                for user_id, tracking in channel_entries.items()
+                if pokemon_name in tracking["collection"]
                 and ctx.guild.get_member(int(user_id)) is not None
             ]
             shiny_hunt_lines = [
