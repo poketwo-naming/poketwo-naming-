@@ -24,16 +24,19 @@ ALIASES_OUTPUT = Path("pokemon_aliases.json")
 SPECIES_OUTPUT = Path("pokemon_species.json")
 EXTRA_ALIASES = {
     "Braviary": ("Woguru",),
+    "Clockwork Alolan Raticate": ("Clockwork Raticate",),
+    "Knitting Spinarak ft. Pincurchin": ("Knitting Spinarak",),
+    "Pottery Alolan Grimer": ("Pottery Grimer",),
 }
 CUSTOM_SPECIES = {
     "Chef Dente": "greedent",
-    "Clockwork Raticate": "raticate-alola",
-    "Knitting Spinarak": "spinarak",
+    "Clockwork Alolan Raticate": "raticate-alola",
+    "Knitting Spinarak ft. Pincurchin": "spinarak",
     "MissingNo": "MissingNo",
     "Mosslax": "snorlax",
     "Origami Kartana": "kartana",
     "Peakychu": "pikachu",
-    "Pottery Grimer": "grimer-alola",
+    "Pottery Alolan Grimer": "grimer-alola",
     "Rotom Drone": "rotom",
     "Rotom Phone": "rotom",
     "Rotom Pokédex": "rotom",

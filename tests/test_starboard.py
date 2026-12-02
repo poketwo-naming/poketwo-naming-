@@ -180,9 +180,9 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_event_forms_use_matching_custom_artwork(self):
         event_names = (
-            "Clockwork Raticate",
-            "Knitting Spinarak",
-            "Pottery Grimer",
+            "Clockwork Alolan Raticate",
+            "Knitting Spinarak ft. Pincurchin",
+            "Pottery Alolan Grimer",
             "Woodworking Phantump",
         )
         for index, pokemon_name in enumerate(event_names, 1):
