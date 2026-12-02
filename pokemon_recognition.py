@@ -436,10 +436,17 @@ class PokemonImageRecognizer:
                 predicted_name = color_form
                 color_override = True
         if predicted_name in ("Finizen", "Palafin"):
-            mark_name = "Palafin" if _has_palafin_mark(image) else "Finizen"
-            if mark_name != predicted_name:
-                predicted_name = mark_name
-                margin = -margin
+            try:
+                mark_name = "Palafin" if _has_palafin_mark(image) else "Finizen"
+            except (MemoryError, OSError, RuntimeError, TypeError, ValueError) as error:
+                print(
+                    "Could not apply Palafin mark check; keeping the model "
+                    f"prediction: {type(error).__name__}: {error}"
+                )
+            else:
+                if mark_name != predicted_name:
+                    predicted_name = mark_name
+                    margin = -margin
         logit = self.calibration_coefficient * margin + self.calibration_intercept
         confidence = float(100 / (1 + np.exp(-np.clip(logit, -30, 30))))
         if color_override:

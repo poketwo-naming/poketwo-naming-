@@ -12,7 +12,8 @@ UPDATE_ANNOUNCEMENT = (
     "**More accurate Finizen and Palafin recognition**\n"
     "• Spawn recognition now checks pink details for a surrounding grey belly "
     "ring before identifying a Pokémon as Palafin.\n"
-    "• This reduces mistakes where Finizen is incorrectly named Palafin."
+    "• Vivillon also safely falls back to the normal recognition result if the "
+    "extra check cannot process a spawn image."
 )
 
 

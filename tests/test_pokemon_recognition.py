@@ -1,7 +1,7 @@
 import math
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
@@ -157,6 +157,29 @@ class PokemonRecognitionTests(unittest.TestCase):
 
         self.assertEqual(name, "Finizen")
         self.assertLess(confidence, 50)
+
+    def test_palafin_mark_error_keeps_model_prediction(self):
+        self.recognizer.classes = np.array(["Finizen", "Palafin", "Third"])
+        self.recognizer.focused_class_id_set = {0, 1}
+        self.recognizer.focused_class_ids = np.array([0, 1])
+        self.recognizer.focused_centroids = np.array(
+            [[1.0, 0.0], [0.8, 0.0]], dtype=np.float32
+        )
+
+        with (
+            patch(
+                "pokemon_recognition._has_palafin_mark",
+                side_effect=ValueError("invalid image"),
+            ),
+            patch("builtins.print") as print_mock,
+        ):
+            name, confidence, _ = self.recognizer.recognize(self.image)
+
+        self.assertEqual(name, "Finizen")
+        self.assertAlmostEqual(
+            confidence, 100 / (1 + math.exp(0.6)), places=5
+        )
+        self.assertIn("keeping the model prediction", print_mock.call_args.args[0])
 
     def test_silvally_color_corrects_confused_forms(self):
         self.recognizer.classes = np.array(
