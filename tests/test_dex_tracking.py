@@ -247,6 +247,19 @@ class DexTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(active_dex_entries(self.cog, 123, settings)[0]["name"], "Species 0")
         self.assertEqual(len(settings["queue"]), 13)
 
+    async def test_all_mode_stops_scanning_after_the_spawn_species_matches(self):
+        settings = self.service.settings(123, 456)
+        settings["mode"] = "all"
+
+        class QueueWithUnreachableTail:
+            def __iter__(self):
+                yield {"id": 381, "name": "Latios"}
+                raise AssertionError("queue scan continued after matching Latios")
+
+        settings["queue"] = QueueWithUnreachableTail()
+
+        self.assertEqual(dex_ping_owners(self.cog, 123, "Latios"), ["456"])
+
     async def test_open_settings_refresh_on_reserve_changes_and_cleanup(self):
         settings = self.service.settings(123, 456)
         settings["queue"] = [{"id": 381, "name": "Latios"}, {"id": 791, "name": "Solgaleo"}]

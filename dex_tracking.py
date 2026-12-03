@@ -1,6 +1,6 @@
 """Import Pokédex entries and manage their spawn-ping queue."""
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from itertools import islice
 import logging
@@ -53,7 +53,9 @@ def dex_entries(message) -> list[dict]:
     return entries
 
 
-def active_dex_entries(cog, guild_id: int, settings: dict) -> list[dict]:
+def iter_active_dex_entries(
+    cog, guild_id: int, settings: dict
+) -> Iterator[dict]:
     queue = settings.get("queue", [])
     reserves = cog.bot_state.get("reserves", {}).get(str(guild_id), {})
     if reserves:
@@ -66,7 +68,11 @@ def active_dex_entries(cog, guild_id: int, settings: dict) -> list[dict]:
     else:
         available = iter(queue)
     mode = settings.get("mode", 1)
-    return list(available) if mode == "all" else list(islice(available, mode))
+    return available if mode == "all" else islice(available, mode)
+
+
+def active_dex_entries(cog, guild_id: int, settings: dict) -> list[dict]:
+    return list(iter_active_dex_entries(cog, guild_id, settings))
 
 
 def dex_ping_owners(cog, guild_id: int, pokemon_name: str) -> list[str]:
@@ -83,7 +89,7 @@ def dex_ping_owners(cog, guild_id: int, pokemon_name: str) -> list[str]:
     ).items():
         if settings.get("paused", False):
             continue
-        active = active_dex_entries(cog, guild_id, settings)
+        active = iter_active_dex_entries(cog, guild_id, settings)
         if any(item["id"] == species_id for item in active):
             owners.append(user_id)
     return cog.current_guild_member_ids(guild_id, owners)
