@@ -9,10 +9,13 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Updated Pokémon spawn rates and improved spawn image downloads**\n"
+    "**Updated Pokémon spawn rates and fixed Gigantamax starboard**\n"
     "• Updated spawn rates: Alolan Grimer (1/128), Alolan Raticate (1/273), "
     "Phantump (1/597), Spinarak (1/490), Kartana (1/4777)\n"
-    "• Increased HTTP timeout for more reliable spawn image downloads from Discord."
+    "• Increased HTTP timeout for more reliable spawn image downloads from Discord.\n"
+    "• Added missing G-Max spawn rates: Cinderace, Gengar, Grimmsnarl, Inteleon, Lapras, "
+    "Melmetal, Toxtricity, Low Key Toxtricity, Urshifu, Rapid Strike Urshifu - "
+    "all G-Max Pokémon should now appear on the Vivillon starboard."
 )
 
 

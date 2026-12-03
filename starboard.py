@@ -86,6 +86,16 @@ GMAX_SPAWN_RATES = {
     "flapple": 359_600,
     "drednaw": 359_600,
     "copperajah": 359_600,
+    "cinderace": 359_600,
+    "gengar": 359_600,
+    "grimmsnarl": 359_600,
+    "inteleon": 359_600,
+    "lapras": 359_600,
+    "melmetal": 359_600,
+    "toxtricity": 359_600,
+    "low key toxtricity": 359_600,
+    "urshifu": 359_600,
+    "rapid strike urshifu": 359_600,
 }
 
 

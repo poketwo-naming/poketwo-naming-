@@ -4824,9 +4824,7 @@ class PokéTwoNamingBot(commands.Cog):
                 or self.naming_channel_disabled(message)
             ):
                 return
-            if self.is_spawn_message(message) and self.channel_within_incense_capacity(
-                message
-            ):
+            if self.is_spawn_message(message):
                 await self.handle_poketwo_spawn(message)
 
     def naming_enabled_in_server(self, message) -> bool:
