@@ -9,11 +9,10 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Christmas sprites and more reliable spawn downloads**\n"
-    "• Added Christmas artwork for Butterfree, Iron Boulder, Iron Crown, Kakuna, "
-    "Marshadow, Metapod, Terastal Terapagos, and Weedle.\n"
-    "• Spawn image downloads now fall back to Discord's attachment reader when "
-    "direct media URLs fail."
+    "**Updated Pokémon spawn rates and improved spawn image downloads**\n"
+    "• Updated spawn rates: Alolan Grimer (1/128), Alolan Raticate (1/273), "
+    "Phantump (1/597), Spinarak (1/490), Kartana (1/4777)\n"
+    "• Increased HTTP timeout for more reliable spawn image downloads from Discord."
 )
 
 

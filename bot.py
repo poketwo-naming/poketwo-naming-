@@ -3638,9 +3638,9 @@ class PokéTwoNamingBot(commands.Cog):
         self.http_session = aiohttp.ClientSession(
             connector=connector,
             timeout=aiohttp.ClientTimeout(
-                total=4,
-                connect=1,
-                sock_read=2,
+                total=15,
+                connect=5,
+                sock_read=10,
             ),
         )
 
