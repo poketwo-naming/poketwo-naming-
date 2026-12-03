@@ -1,4 +1,3 @@
-import asyncio
 import unittest
 from collections import OrderedDict, deque
 from hashlib import sha256
@@ -39,7 +38,6 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.cog.image_download_times = deque(maxlen=100)
         self.cog.message_send_times = deque(maxlen=100)
         self.cog.spawn_metrics = deque(maxlen=100)
-        self.cog.spawn_preview_tasks = set()
         self.cog.spawn_prediction_cache = OrderedDict()
         self.cog.recognized_spawn_count = 0
         self.channel = SimpleNamespace(id=1, send=AsyncMock())
@@ -63,15 +61,11 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
 
                 self.channel.send.assert_awaited_once()
                 sent = self.channel.send.await_args.kwargs
-                self.assertNotIn("embed", sent)
-                await asyncio.sleep(0)
-                response_message = self.channel.send.return_value
-                edited = response_message.edit.await_args.kwargs
                 self.assertEqual(
-                    edited["embed"].thumbnail.url,
+                    sent["embed"].thumbnail.url,
                     "attachment://pokemon.webp",
                 )
-                self.assertEqual(edited["attachments"][0].filename, "pokemon.webp")
+                self.assertEqual(sent["file"].filename, "pokemon.webp")
 
     async def test_custom_variant_reuses_spawn_url_without_uploading_file(self):
         self.message.attachments = []
@@ -87,11 +81,8 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
             await self.cog.handle_poketwo_spawn(self.message)
 
         sent = self.channel.send.await_args.kwargs
-        self.assertNotIn("embed", sent)
-        await asyncio.sleep(0)
-        edited = self.channel.send.return_value.edit.await_args.kwargs
         self.assertEqual(
-            edited["embed"].thumbnail.url,
+            sent["embed"].thumbnail.url,
             "https://cdn.example/spawn.png",
         )
         self.assertNotIn("file", sent)
@@ -103,11 +94,8 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
             await self.cog.handle_poketwo_spawn(self.message)
 
         sent = self.channel.send.await_args.kwargs
-        self.assertNotIn("embed", sent)
-        await asyncio.sleep(0)
-        edited = self.channel.send.return_value.edit.await_args.kwargs
         self.assertEqual(
-            edited["embed"].thumbnail.url,
+            sent["embed"].thumbnail.url,
             (
                 "https://raw.githubusercontent.com/"
                 "poketwo-naming/poketwo-naming-/main/"
@@ -137,10 +125,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
             await self.cog.handle_poketwo_spawn(self.message)
 
         sent = self.channel.send.await_args.kwargs
-        self.assertNotIn("embed", sent)
-        await asyncio.sleep(0)
-        edited = self.channel.send.return_value.edit.await_args.kwargs
-        self.assertIn("/25.png", edited["embed"].thumbnail.url)
+        self.assertIn("/25.png", sent["embed"].thumbnail.url)
         self.assertEqual(list(self.cog.image_download_times), [0.01])
         self.assertEqual(len(self.cog.message_send_times), 1)
         assert self.cog.last_spawn_metrics is not None
@@ -161,37 +146,27 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
                 self.cog.spawn_prediction_cache.clear()
                 self.recognize.return_value = (name, 99.0, 0.02)
                 await self.cog.handle_poketwo_spawn(self.message)
-                await asyncio.gather(*self.cog.spawn_preview_tasks)
-                embed = self.channel.send.return_value.edit.await_args.kwargs["embed"]
+                embed = self.channel.send.await_args.kwargs["embed"]
                 self.assertTrue(embed.thumbnail.url.endswith(expected))
 
         self.message.guild.id = 456
         self.cog.spawn_prediction_cache.clear()
         self.recognize.return_value = ("Charizard", 99.0, 0.02)
         await self.cog.handle_poketwo_spawn(self.message)
-        await asyncio.gather(*self.cog.spawn_preview_tasks)
-        embed = self.channel.send.return_value.edit.await_args.kwargs["embed"]
+        embed = self.channel.send.await_args.kwargs["embed"]
         self.assertTrue(embed.thumbnail.url.endswith("/official-artwork/6.png"))
 
-    async def test_thumbnail_edit_does_not_delay_spawn_response(self):
+    async def test_spawn_preview_is_included_in_the_initial_response(self):
         self.recognize.return_value = ("Pikachu", 99.0, 0.02)
         self.cog.pokemon_sprite_ids["Pikachu"] = 25
-        edit_started = asyncio.Event()
-        allow_edit = asyncio.Event()
-
-        async def delayed_edit(**_kwargs):
-            edit_started.set()
-            await allow_edit.wait()
-
-        self.channel.send.return_value.edit.side_effect = delayed_edit
 
         with patch("bot.os.path.isfile", return_value=False):
-            await asyncio.wait_for(self.cog.handle_poketwo_spawn(self.message), 0.2)
+            await self.cog.handle_poketwo_spawn(self.message)
 
         self.channel.send.assert_awaited_once()
-        await asyncio.wait_for(edit_started.wait(), 0.2)
-        allow_edit.set()
-        await asyncio.gather(*self.cog.spawn_preview_tasks)
+        sent = self.channel.send.await_args.kwargs
+        self.assertIn("/25.png", sent["embed"].thumbnail.url)
+        self.channel.send.return_value.edit.assert_not_awaited()
 
     async def test_spawn_image_download_uses_discord_cached_media_url(self):
         attachment = SimpleNamespace(
@@ -236,7 +211,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(attachment.read.await_args_list[1].args, ())
         self.assertEqual(attachment.read.await_args_list[1].kwargs, {})
 
-    async def test_spawn_image_download_retries_timed_out_attachment(self):
+    async def test_spawn_image_download_falls_back_after_cached_timeout(self):
         attachment = SimpleNamespace(
             content_type="image/png",
             read=AsyncMock(side_effect=[TimeoutError(), self.image_data]),
@@ -251,15 +226,12 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(image_data, self.image_data)
         self.assertEqual(attachment.read.await_count, 2)
 
-    async def test_spawn_image_download_races_optimized_proxy_image(self):
-        async def slow_download(**_kwargs):
-            await asyncio.sleep(1)
-            return self.image_data
-
+    async def test_spawn_image_download_uses_optimized_proxy_first(self):
         attachment = SimpleNamespace(
             content_type="image/png",
             proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
-            read=AsyncMock(side_effect=slow_download),
+            read=AsyncMock(),
+            url="https://cdn.discordapp.com/image.png?ex=123&is=456",
         )
         self.cog.http_session = object()
         self.cog._read_spawn_image_url = AsyncMock(return_value=self.image_data)
@@ -276,15 +248,19 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("format=webp", optimized_url)
         self.assertIn("ex=123", optimized_url)
         attachment.read.assert_not_awaited()
+        self.cog._read_spawn_image_url.assert_awaited_once()
 
     async def test_spawn_image_download_uses_original_url_if_proxy_fails(self):
         attachment = SimpleNamespace(
             content_type="image/png",
             proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
-            read=AsyncMock(return_value=self.image_data),
+            read=AsyncMock(),
+            url="https://cdn.discordapp.com/image.png?ex=123&is=456",
         )
         self.cog.http_session = object()
-        self.cog._read_spawn_image_url = AsyncMock(side_effect=TimeoutError())
+        self.cog._read_spawn_image_url = AsyncMock(
+            side_effect=[TimeoutError(), self.image_data]
+        )
 
         image_data, _ = await PokéTwoNamingBot._get_spawn_image(
             self.cog,
@@ -292,20 +268,17 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(image_data, self.image_data)
-        attachment.read.assert_awaited_once_with()
+        self.assertEqual(self.cog._read_spawn_image_url.await_count, 2)
 
-    async def test_spawn_image_download_uses_original_url_when_proxy_is_slow(self):
-        async def slow_proxy(*_args, **_kwargs):
-            await asyncio.sleep(1)
-            return self.image_data
-
+    async def test_spawn_image_download_does_not_duplicate_a_successful_proxy(self):
         attachment = SimpleNamespace(
             content_type="image/png",
             proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
-            read=AsyncMock(return_value=self.image_data),
+            read=AsyncMock(),
+            url="https://cdn.discordapp.com/image.png?ex=123&is=456",
         )
         self.cog.http_session = object()
-        self.cog._read_spawn_image_url = AsyncMock(side_effect=slow_proxy)
+        self.cog._read_spawn_image_url = AsyncMock(return_value=self.image_data)
 
         image_data, _ = await PokéTwoNamingBot._get_spawn_image(
             self.cog,
@@ -313,7 +286,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(image_data, self.image_data)
-        attachment.read.assert_awaited_once_with()
+        self.cog._read_spawn_image_url.assert_awaited_once()
 
     async def test_repeated_spawn_url_skips_download_and_inference(self):
         spawn_url = "https://media.discordapp.net/event-spawn.webp"
@@ -364,14 +337,20 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(image_data, self.image_data)
-        self.cog.http_session.get.assert_any_call(proxy)
-        self.cog.http_session.get.assert_any_call(original)
+        self.cog.http_session.get.assert_called_once()
+        requested_url = self.cog.http_session.get.call_args.args[0]
+        self.assertTrue(requested_url.startswith(proxy.split("?")[0]))
+        self.assertIn("width=232", requested_url)
+        self.assertNotEqual(requested_url, original)
 
-    async def test_embed_spawn_retries_a_transient_timeout(self):
+    async def test_embed_spawn_falls_back_to_original_after_proxy_fails(self):
         self.message.attachments = []
         self.message.embeds = [
             SimpleNamespace(
-                image=SimpleNamespace(url="https://cdn.example/spawn.jpg"),
+                image=SimpleNamespace(
+                    url="https://cdn.example/spawn.jpg",
+                    proxy_url="https://media.example/spawn.jpg",
+                ),
                 thumbnail=SimpleNamespace(url=None),
             )
         ]
@@ -384,19 +363,21 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
             )
         )
 
-        with patch("bot.asyncio.sleep", new_callable=AsyncMock):
-            image_data, _ = await PokéTwoNamingBot._get_spawn_image(
-                self.cog, self.message
-            )
+        image_data, _ = await PokéTwoNamingBot._get_spawn_image(
+            self.cog, self.message
+        )
 
         self.assertEqual(image_data, self.image_data)
         self.assertEqual(self.cog.http_session.get.call_count, 2)
 
-    async def test_embed_spawn_survives_multiple_transient_timeouts(self):
+    async def test_embed_spawn_attempts_each_media_route_only_once(self):
         self.message.attachments = []
         self.message.embeds = [
             SimpleNamespace(
-                image=SimpleNamespace(url="https://cdn.example/spawn.jpg"),
+                image=SimpleNamespace(
+                    url="https://cdn.example/spawn.jpg",
+                    proxy_url="https://media.example/spawn.jpg",
+                ),
                 thumbnail=SimpleNamespace(url=None),
             )
         ]
@@ -405,18 +386,18 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
                 side_effect=[
                     self.spawn_http_response(read_error=TimeoutError()),
                     self.spawn_http_response(read_error=TimeoutError()),
-                    self.spawn_http_response(),
                 ]
             )
         )
 
-        with patch("bot.asyncio.sleep", new_callable=AsyncMock):
+        with patch("builtins.print") as log:
             image_data, _ = await PokéTwoNamingBot._get_spawn_image(
                 self.cog, self.message
             )
 
-        self.assertEqual(image_data, self.image_data)
-        self.assertEqual(self.cog.http_session.get.call_count, 3)
+        self.assertIsNone(image_data)
+        self.assertEqual(self.cog.http_session.get.call_count, 2)
+        log.assert_called()
 
     async def test_embed_bad_request_is_not_retried(self):
         self.message.attachments = []
@@ -442,7 +423,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cog.http_session.get.call_count, 1)
         log.assert_called()
 
-    async def test_embed_thumbnail_retries_server_error(self):
+    async def test_embed_server_error_is_not_retried(self):
         self.message.attachments = []
         self.message.embeds = [
             SimpleNamespace(
@@ -454,21 +435,17 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
             request_info=Mock(), history=(), status=503
         )
         self.cog.http_session = SimpleNamespace(
-            get=Mock(
-                side_effect=[
-                    self.spawn_http_response(error=error),
-                    self.spawn_http_response(),
-                ]
-            )
+            get=Mock(return_value=self.spawn_http_response(error=error))
         )
 
-        with patch("bot.asyncio.sleep", new_callable=AsyncMock):
+        with patch("builtins.print") as log:
             image_data, _ = await PokéTwoNamingBot._get_spawn_image(
                 self.cog, self.message
             )
 
-        self.assertEqual(image_data, self.image_data)
-        self.assertEqual(self.cog.http_session.get.call_count, 2)
+        self.assertIsNone(image_data)
+        self.assertEqual(self.cog.http_session.get.call_count, 1)
+        log.assert_called()
 
     def spawn_http_response(self, error=None, read_error=None):
         response = SimpleNamespace(

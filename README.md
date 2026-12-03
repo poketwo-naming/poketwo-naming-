@@ -11,8 +11,9 @@ A Discord bot designed to help Pokétwo players manage and name their Pokémon c
 - **Catch Starboards** - Post rare/regional and partner Eevee/Pikachu, shiny, and Gigantamax or extreme-IV catches
 - **Bot Status** - Check if the bot is online
 
-For embedded spawn images, the bot tries both the original and Discord's
-cached media URL and retries a temporary network or server failure once.
+Spawn images use Discord's resized media proxy where available, then try the
+original image URL once if needed. Prediction previews are included in the
+initial response rather than added with a follow-up message edit.
 
 When Vivillon joins a server, it posts a naming introduction and the optional
 support embed in the system channel or another accessible text channel. The
@@ -358,8 +359,8 @@ host and network.
 the slowest of the latest 100 completed recognitions since restart. Other time
 includes scheduling, response preparation, and any MissingNo pause and alert.
 The timing starts when spawn handling begins, after message tracking. Spawn
-attachments are fetched from Discord's cached media URL first, with the original
-attachment URL as a fallback.
+attachments are fetched from Discord's resized media URL first, with one
+original-URL fallback.
 
 The bot uses the Pokémon-named folders in `pokemon_images/training_data` to build
 the recognition model. Rebuild it after changing the training images:

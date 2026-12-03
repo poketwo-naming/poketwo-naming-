@@ -61,7 +61,6 @@ INCENSE_PURCHASE_PAUSE_WINDOW_SECONDS = 10 * 60 * 60
 TRAINING_ROOT = "pokemon_images/training_data"
 TRAINING_COLLECTION_FILE = "pokemon_images/new_training_images.json"
 SPAWN_DOWNLOAD_SIZE = 232
-SPAWN_CDN_FALLBACK_DELAY_SECONDS = 0.2
 MODEL_READ_VERSION = "V2.0.0"
 TRAINING_REVIEWER_USER_IDS = {217819108329259008}
 BOT_STATE_FILE = os.getenv("BOT_STATE_FILE", "bot_state.json")
@@ -2818,7 +2817,6 @@ class PokéTwoNamingBot(commands.Cog):
         self.image_download_times = deque(maxlen=100)
         self.message_send_times = deque(maxlen=100)
         self.spawn_metrics = deque(maxlen=100)
-        self.spawn_preview_tasks: set[asyncio.Task[None]] = set()
         self.spawn_prediction_cache: OrderedDict[bytes, tuple[str, float]] = OrderedDict()
         self.spawn_url_prediction_cache: OrderedDict[
             str, tuple[str, float]
@@ -3633,16 +3631,16 @@ class PokéTwoNamingBot(commands.Cog):
                 message_id=int(message_id),
             )
         connector = aiohttp.TCPConnector(
-            limit=2048,
+            limit=300,
             ttl_dns_cache=300,
             keepalive_timeout=60,
         )
         self.http_session = aiohttp.ClientSession(
             connector=connector,
             timeout=aiohttp.ClientTimeout(
-                total=8,
-                connect=2,
-                sock_read=4,
+                total=4,
+                connect=1,
+                sock_read=2,
             ),
         )
 
@@ -3652,10 +3650,6 @@ class PokéTwoNamingBot(commands.Cog):
         if refresh_task is not None and not refresh_task.done():
             refresh_task.cancel()
             await asyncio.gather(refresh_task, return_exceptions=True)
-        for task in self.spawn_preview_tasks:
-            task.cancel()
-        if self.spawn_preview_tasks:
-            await asyncio.gather(*self.spawn_preview_tasks, return_exceptions=True)
         if self.http_session is not None:
             await self.http_session.close()
 
@@ -5021,7 +5015,6 @@ class PokéTwoNamingBot(commands.Cog):
         )
         thumbnail_url = None
         thumbnail_file = None
-        defer_prediction_preview = False
         if (
             message.channel.id == TRAINING_REVIEW_CHANNEL_ID
             and confidence < REVIEW_CONFIDENCE_THRESHOLD
@@ -5099,7 +5092,6 @@ class PokéTwoNamingBot(commands.Cog):
                     f"<@{user_id}>" for user_id in dex_owners
                 )
         else:
-            defer_prediction_preview = True
             content, embed = self.format_spawn_prediction(
                 pokemon_name,
                 confidence,
@@ -5139,27 +5131,17 @@ class PokéTwoNamingBot(commands.Cog):
                         "sprites/pokemon/other/official-artwork/"
                         f"{sprite_id}.png"
                     )
-            send_kwargs = {"content": content}
+            if thumbnail_url is not None:
+                embed.set_thumbnail(url=thumbnail_url)
+            elif thumbnail_file is not None:
+                embed.set_thumbnail(url="attachment://pokemon.webp")
+            send_kwargs = {"content": content, "embed": embed}
+            if thumbnail_file is not None:
+                send_kwargs["file"] = thumbnail_file
 
         send_started = perf_counter()
-        response_message = await message.channel.send(**send_kwargs)
+        await message.channel.send(**send_kwargs)
         send_seconds = perf_counter() - send_started
-        if defer_prediction_preview:
-            preview_embed = embed.copy()
-            if thumbnail_url is not None or thumbnail_file is not None:
-                preview_embed.set_thumbnail(
-                    url=thumbnail_url or "attachment://pokemon.webp"
-                )
-            task = asyncio.create_task(
-                self.update_spawn_preview(
-                    response_message,
-                    preview_embed,
-                    thumbnail_file,
-                )
-            )
-            self.spawn_preview_tasks.add(task)
-            task.add_done_callback(self.spawn_preview_tasks.discard)
-            task.add_done_callback(self.report_spawn_preview_error)
 
         if pokemon_name.casefold() == "missingno":
             staff_mention = f"<@&{MISSINGNO_ALERT_ROLE_ID}>"
@@ -5185,30 +5167,6 @@ class PokéTwoNamingBot(commands.Cog):
         }
         self.spawn_metrics.append(self.last_spawn_metrics)
         self.recognized_spawn_count += 1
-
-    @staticmethod
-    def report_spawn_preview_error(task: asyncio.Task[None]) -> None:
-        """Report unexpected failures from deferred preview updates."""
-        if task.cancelled():
-            return
-        error = task.exception()
-        if error is not None:
-            print(f"Could not update spawn prediction preview: {error}")
-
-    @staticmethod
-    async def update_spawn_preview(
-        message,
-        embed: discord.Embed,
-        thumbnail_file: discord.File | None,
-    ) -> None:
-        """Add the full preview after the naming response has been posted."""
-        try:
-            if thumbnail_file is None:
-                await message.edit(embed=embed)
-            else:
-                await message.edit(embed=embed, attachments=[thumbnail_file])
-        except discord.HTTPException as error:
-            print(f"Could not update spawn prediction preview: {error}")
 
     async def recognize_cached_spawn_image(
         self, image_data: bytes
@@ -5257,20 +5215,12 @@ class PokéTwoNamingBot(commands.Cog):
                 if optimized_url is not None and getattr(
                     self, "http_session", None
                 ) is not None:
-                    async def read_original_after_delay() -> bytes:
-                        await asyncio.sleep(SPAWN_CDN_FALLBACK_DELAY_SECONDS)
-                        return await self._read_spawn_attachment_with_retry(
-                            attachment
-                        )
-
-                    downloads = {
-                        asyncio.create_task(
-                            self._read_spawn_image_url(optimized_url)
-                        ),
-                        asyncio.create_task(read_original_after_delay()),
-                    }
-                    image_data = await self.first_spawn_download(
-                        downloads, log_errors=False
+                    image_urls = [optimized_url]
+                    original_url = getattr(attachment, "url", None)
+                    if original_url:
+                        image_urls.append(original_url)
+                    image_data = await self._read_first_spawn_image(
+                        image_urls
                     )
                     if image_data is not None:
                         return image_data, perf_counter() - started
@@ -5289,7 +5239,7 @@ class PokéTwoNamingBot(commands.Cog):
                             f"cached media URL; retrying the original URL: {error}"
                         )
                 try:
-                    image_data = await self._read_spawn_attachment_with_retry(attachment)
+                    image_data = await attachment.read()
                 except (
                     aiohttp.ClientError,
                     discord.HTTPException,
@@ -5309,22 +5259,19 @@ class PokéTwoNamingBot(commands.Cog):
         if self.http_session is None:
             raise RuntimeError("Pokétwo image HTTP session is not initialized")
 
-        image_urls = {image_url}
+        image_urls = []
         for embed in getattr(message, "embeds", []):
             for image in (embed.image, embed.thumbnail):
                 if image and image.url == image_url:
-                    proxy_url = getattr(image, "proxy_url", None)
+                    proxy_url = self.optimized_spawn_image_url(image)
                     if proxy_url:
-                        image_urls.add(proxy_url)
+                        image_urls.append(proxy_url)
                     break
             else:
                 continue
             break
-        downloads = {
-            asyncio.create_task(self._read_spawn_image_with_retry(url))
-            for url in image_urls
-        }
-        image_data = await self.first_spawn_download(downloads)
+        image_urls.append(image_url)
+        image_data = await self._read_first_spawn_image(image_urls)
         return image_data, perf_counter() - started
 
     @staticmethod
@@ -5354,73 +5301,23 @@ class PokéTwoNamingBot(commands.Cog):
             response.raise_for_status()
             return await response.read()
 
-    async def _read_spawn_image_with_retry(self, image_url: str) -> bytes:
-        """Retry transient failures when fetching an embedded image."""
-        for attempt in range(3):
+    async def _read_first_spawn_image(
+        self,
+        image_urls: list[str],
+    ) -> bytes | None:
+        """Try each image route once, preferring the resized proxy."""
+        errors = []
+        for image_url in dict.fromkeys(image_urls):
             try:
                 return await self._read_spawn_image_url(image_url)
-            except aiohttp.ClientResponseError as error:
-                if not 500 <= error.status < 600 or attempt == 2:
-                    raise
-            except (aiohttp.ClientConnectionError, TimeoutError):
-                if attempt == 2:
-                    raise
-            await asyncio.sleep(0.25 * (attempt + 1))
-        raise RuntimeError("Spawn image retry loop ended unexpectedly")
-
-    @staticmethod
-    async def _read_spawn_attachment_with_retry(attachment) -> bytes:
-        """Retry original attachment downloads after transient failures."""
-        for attempt in range(3):
-            try:
-                return await attachment.read()
-            except discord.HTTPException as error:
-                if error.status is not None and not 500 <= error.status < 600:
-                    raise
-                if attempt == 2:
-                    raise
-            except (aiohttp.ClientConnectionError, TimeoutError):
-                if attempt == 2:
-                    raise
-            await asyncio.sleep(0.25 * (attempt + 1))
-        raise RuntimeError("Spawn attachment retry loop ended unexpectedly")
-
-    @staticmethod
-    async def first_spawn_download(
-        downloads: set[asyncio.Task[bytes]],
-        *,
-        log_errors: bool = True,
-    ) -> bytes | None:
-        """Return the first successful image download and cancel slower requests."""
-        errors = []
-        try:
-            pending = set(downloads)
-            while pending:
-                done, pending = await asyncio.wait(
-                    pending,
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                for task in done:
-                    try:
-                        image_data = task.result()
-                    except (
-                        aiohttp.ClientError,
-                        discord.HTTPException,
-                        TimeoutError,
-                    ) as error:
-                        errors.append(error)
-                    else:
-                        return image_data
-            if errors and log_errors:
-                print(
-                    "Could not download Pokétwo spawn image from Discord's "
-                    f"fast media URLs: {errors[-1]}"
-                )
-            return None
-        finally:
-            for download in downloads:
-                download.cancel()
-            await asyncio.gather(*downloads, return_exceptions=True)
+            except (aiohttp.ClientError, TimeoutError) as error:
+                errors.append(error)
+        if errors:
+            print(
+                "Could not download Pokétwo spawn image from Discord's "
+                f"media URLs: {errors[-1]}"
+            )
+        return None
 
     async def pause_missingno_channel(self, channel):
         """Deny only Pokétwo permission to send in a MissingNo channel."""
