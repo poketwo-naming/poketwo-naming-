@@ -276,6 +276,30 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("format=webp", optimized_url)
         self.assertIn("ex=123", optimized_url)
 
+    async def test_repeated_spawn_url_skips_download_and_inference(self):
+        spawn_url = "https://media.discordapp.net/event-spawn.webp"
+        self.message.attachments = [
+            SimpleNamespace(
+                content_type="image/webp",
+                url=spawn_url,
+                read=AsyncMock(return_value=self.image_data),
+            )
+        ]
+        self.message.embeds = []
+        self.recognize.return_value = ("Pikachu", 99.0, 0.02)
+        self.cog.pokemon_sprite_ids["Pikachu"] = 25
+
+        await self.cog.handle_poketwo_spawn(self.message)
+        self.cog._get_spawn_image.assert_awaited_once()
+        self.recognize.assert_called_once()
+
+        await self.cog.handle_poketwo_spawn(self.message)
+
+        self.cog._get_spawn_image.assert_awaited_once()
+        self.recognize.assert_called_once()
+        self.assertEqual(list(self.cog.image_download_times), [0.01, 0.0])
+        self.assertEqual(list(self.cog.inference_times), [0.02, 0.0])
+
     async def test_embed_spawn_uses_proxy_when_original_returns_bad_request(self):
         original = "https://cdn.discordapp.com/spawn.jpg?ex=123&"
         proxy = "https://media.discordapp.net/spawn.jpg?ex=123"

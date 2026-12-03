@@ -9,10 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**More event Pokémon artwork and training**\n"
-    "• Added shiny artwork for Clockwork Alolan Raticate, Pottery Alolan Grimer, "
-    "Knitting Spinarak ft. Pincurchin, and Woodworking Phantump.\n"
-    "• Improved Woodworking Phantump recognition with additional examples."
+    "**Faster Pokémon naming responses**\n"
+    "• Repeated spawn image URLs are cached, allowing later responses to skip "
+    "the image download entirely while retaining the same recognition quality."
 )
 
 
