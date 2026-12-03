@@ -189,6 +189,38 @@ class SettingsViewTests(unittest.IsolatedAsyncioTestCase):
         message.channel.id = 30
         self.assertFalse(cog.naming_channel_disabled(message))
 
+    def test_server_naming_setting_controls_spawn_recognition(self):
+        cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
+        cog.bot_state = {"guild_settings": {"123": {"naming": {"enabled": False}}}}
+        message = SimpleNamespace(guild=SimpleNamespace(id=123))
+
+        self.assertTrue(cog.naming_enabled_in_server(SimpleNamespace(guild=None)))
+        self.assertFalse(cog.naming_enabled_in_server(message))
+        cog.bot_state["guild_settings"]["123"]["naming"]["enabled"] = True
+        self.assertTrue(cog.naming_enabled_in_server(message))
+
+    def test_disabled_naming_server_skips_spawn_tracking(self):
+        cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
+        cog.bot_state = {
+            "guild_settings": {"123": {"naming": {"enabled": False}}},
+            "active_incenses": {},
+        }
+        cog.active_incenses = {}
+        cog.last_incense_save = 0
+        cog.recent_spawn_times = {}
+        cog.is_spawn_message = Mock(return_value=True)
+        message = SimpleNamespace(
+            content="A wild pokémon has appeared!",
+            embeds=[],
+            guild=SimpleNamespace(id=123),
+            channel=SimpleNamespace(id=10),
+        )
+
+        cog.track_incense(message)
+
+        cog.is_spawn_message.assert_not_called()
+        self.assertEqual(cog.recent_spawn_times, {})
+
     async def test_disabled_channel_skips_naming_but_not_starboard(self):
         cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
         cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
@@ -199,6 +231,35 @@ class SettingsViewTests(unittest.IsolatedAsyncioTestCase):
                     "roles_channels": {
                         "disabled_naming_channels": [10],
                     },
+                }
+            }
+        }
+        cog.track_incense = Mock()
+        cog.maybe_pause_after_incense_purchase = AsyncMock()
+        cog.starboard_service = SimpleNamespace(handle=AsyncMock())
+        cog.premium_tier = Mock(return_value=1)
+        cog.handle_poketwo_spawn = AsyncMock()
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=716390085896962058),
+            content="A wild pokémon has appeared!",
+            embeds=[],
+            guild=SimpleNamespace(id=123),
+            channel=SimpleNamespace(id=10),
+        )
+
+        await cog.on_message(message)
+
+        cog.starboard_service.handle.assert_awaited_once_with(message)
+        cog.handle_poketwo_spawn.assert_not_awaited()
+
+    async def test_disabled_naming_server_skips_spawn_but_not_starboard(self):
+        cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
+        cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
+        cog.bot_state = {
+            "guild_settings": {
+                "123": {
+                    "naming": {"enabled": False},
+                    "starboard": {"main": 1},
                 }
             }
         }

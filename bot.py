@@ -4655,7 +4655,7 @@ class PokéTwoNamingBot(commands.Cog):
             )
             self.save_bot_state()
 
-        if self.is_spawn_message(message):
+        if self.naming_enabled_in_server(message) and self.is_spawn_message(message):
             recent = self.recent_spawn_times.setdefault(
                 channel_id,
                 deque(maxlen=20),
@@ -4824,12 +4824,26 @@ class PokéTwoNamingBot(commands.Cog):
                 await self.starboard_service.handle(message)
             if message.guild and self.premium_tier(message.guild.id) is None:
                 return
-            if self.naming_channel_disabled(message):
+            if (
+                not self.naming_enabled_in_server(message)
+                or self.naming_channel_disabled(message)
+            ):
                 return
             if self.is_spawn_message(message) and self.channel_within_incense_capacity(
                 message
             ):
                 await self.handle_poketwo_spawn(message)
+
+    def naming_enabled_in_server(self, message) -> bool:
+        """Return whether spawn recognition is enabled for this server."""
+        if message.guild is None:
+            return True
+        naming_settings = (
+            self.bot_state.get("guild_settings", {})
+            .get(str(message.guild.id), {})
+            .get("naming", {})
+        )
+        return naming_settings.get("enabled", True)
 
     def naming_channel_disabled(self, message) -> bool:
         """Return whether Vivillon naming is disabled in this message's channel."""

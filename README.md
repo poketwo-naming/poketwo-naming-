@@ -65,6 +65,8 @@ when a matching `Christmas_Sprites/<Pokémon name>.png` exists; other Pokémon
 keep their usual artwork. The shiny starboard always keeps its usual artwork.
 Use `v!settings` → **Naming** → **Naming Mode** to choose Assisted (copy-ready
 catch commands) or Not Assisted (predictions without copy-paste content).
+Turning Naming off stops spawn recognition and image downloads in that server;
+other servers and features remain active.
 Use `v!settings` → **Roles & Channels**, then the next page, to select channels
 where Vivillon should not identify spawns. This only disables naming predictions;
 starboards and other bot features continue to run in those channels.

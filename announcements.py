@@ -9,9 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Clearer naming modes**\n"
-    "• Not Assisted now shows Pokémon predictions without copy-paste commands "
-    "or catch-name suggestions; Assisted retains the copy-ready commands."
+    "**Naming off frees recognition capacity**\n"
+    "• Disabling Naming now skips spawn recognition and image downloads in that "
+    "server while keeping other bot features active."
 )
 
 
