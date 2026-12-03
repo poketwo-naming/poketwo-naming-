@@ -48,6 +48,30 @@ class SettingsViewTests(unittest.IsolatedAsyncioTestCase):
         self.cog.save_bot_state.assert_called_once()
         self.interaction.response.edit_message.assert_awaited_once_with(view=view)
 
+    async def test_naming_mode_toggles_between_assisted_and_not_assisted(self):
+        view = NamingSettingsView(self.cog, 42, 123)
+
+        def mode_section():
+            return next(
+                item for item in view.children[0].children
+                if isinstance(item, discord.ui.Section)
+                and item.children[0].content.startswith("**Naming Mode**")
+            )
+
+        self.assertEqual(mode_section().accessory.label, "Assisted")
+        await mode_section().accessory.callback(self.interaction)
+        self.assertEqual(
+            view.get_naming_settings()["mode"],
+            "not_assisted",
+        )
+        self.assertEqual(mode_section().accessory.label, "Not Assisted")
+        self.assertIn("without copy-paste content", mode_section().children[0].content)
+
+        await mode_section().accessory.callback(self.interaction)
+        self.assertEqual(view.get_naming_settings()["mode"], "assisted")
+        self.assertEqual(mode_section().accessory.label, "Assisted")
+        self.assertEqual(self.cog.save_bot_state.call_count, 2)
+
     async def test_sprite_theme_button_switches_and_saves_per_server(self):
         view = NamingSettingsView(self.cog, 42, 123)
         section = next(
@@ -88,7 +112,7 @@ class SettingsViewTests(unittest.IsolatedAsyncioTestCase):
         root = self.interaction.response.edit_message.await_args.kwargs["view"]
         naming_text = root.children[0].children[2].children[0].content
         self.assertIn("Naming `Off`", naming_text)
-        self.assertIn("Mode `Embed Mode`", naming_text)
+        self.assertIn("Mode `Not Assisted`", naming_text)
 
     async def test_other_user_cannot_open_naming_settings(self):
         root = ServerSettingsView(42, self.cog, 123)

@@ -9,9 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Faster Pokémon naming responses**\n"
-    "• Spawn image downloads now race Discord's resized media proxy against "
-    "the original attachment CDN URL to use whichever responds first."
+    "**Clearer naming modes**\n"
+    "• Not Assisted now shows Pokémon predictions without copy-paste commands "
+    "or catch-name suggestions; Assisted retains the copy-ready commands."
 )
 
 

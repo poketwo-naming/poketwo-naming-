@@ -670,6 +670,30 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         assert embed.description is not None
         self.assertIn("@Pokétwo#8236 c blacky", embed.description)
 
+    def test_not_assisted_prediction_has_no_copy_paste_content(self):
+        with Path("pokemon_best_names.json").open(encoding="utf-8") as source:
+            best_names = json.load(source)
+        self.cog.bot_state["guild_settings"] = {
+            "123": {"naming": {"mode": "not_assisted"}}
+        }
+        self.cog.pokemon_types = {"Umbreon": []}
+        self.cog.pokemon_best_names = best_names
+        self.cog.pokemon_species = {"Umbreon": 197}
+
+        content, embed = self.cog.format_spawn_prediction(
+            "Umbreon",
+            98.0,
+            guild_id=123,
+            shiny_hunters=[],
+        )
+
+        self.assertIn("Umbreon", content)
+        self.assertIn("98.00%", content)
+        self.assertNotIn("Best name:", content)
+        self.assertNotIn("Click to Copy", content)
+        self.assertNotIn("@Pokétwo#8236", content)
+        self.assertIsNone(embed.description)
+
     def test_grab_parser_preserves_custom_emoji_and_all_forms(self):
         message = SimpleNamespace(
             guild=SimpleNamespace(id=123),

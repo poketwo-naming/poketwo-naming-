@@ -2011,7 +2011,8 @@ class NamingSettingsView(discord.ui.LayoutView):
         self.clear_items()
         settings = self.get_naming_settings()
         naming_enabled = settings.get("enabled", True)
-        naming_mode = settings.get("mode", "assisted")  # 'assisted' or 'embed'
+        naming_mode = settings.get("mode", "assisted")
+        assisted = naming_mode == "assisted"
         sprite_theme = settings.get("sprite_theme", "normal")
         only_pings = settings.get("only_pings", False)
         best_name = settings.get("best_name", True)
@@ -2042,14 +2043,14 @@ class NamingSettingsView(discord.ui.LayoutView):
             discord.ui.Section(
                 "**Naming Mode**\n"
                 + (
-                    "Assisted adds copy-ready catch commands beneath predictions."
-                    if naming_mode == "assisted"
-                    else "Embed Mode puts the catch command in a copyable code block."
+                    "Assisted includes copy-ready catch commands with predictions."
+                    if assisted
+                    else "Not Assisted shows predictions without copy-paste content."
                 ),
                 accessory=self.SettingButton(
                     self,
                     "mode",
-                    "Assisted" if naming_mode == "assisted" else "Embed Mode",
+                    "Assisted" if assisted else "Not Assisted",
                     True,
                     discord.ButtonStyle.primary,
                 ),
@@ -2116,7 +2117,7 @@ class NamingSettingsView(discord.ui.LayoutView):
         settings = self.get_naming_settings()
         if setting == "mode":
             settings["mode"] = (
-                "embed" if settings.get("mode", "assisted") == "assisted"
+                "not_assisted" if settings.get("mode", "assisted") == "assisted"
                 else "assisted"
             )
         elif setting == "sprite_theme":
@@ -2193,7 +2194,7 @@ class ServerSettingsView(discord.ui.LayoutView):
                 mode = (
                     "Assisted"
                     if naming.get("mode", "assisted") == "assisted"
-                    else "Embed Mode"
+                    else "Not Assisted"
                 )
                 description = f"Naming `{enabled}` · Mode `{mode}`"
             button = discord.ui.Button(label="Open", style=discord.ButtonStyle.primary)
@@ -3072,11 +3073,18 @@ class PokéTwoNamingBot(commands.Cog):
             for pokemon_type in self.pokemon_types[pokemon_name]
         )
         best_name = self.pokemon_best_names[pokemon_name]
+        naming_settings = (
+            self.bot_state.get("guild_settings", {})
+            .get(str(guild_id), {})
+            .get("naming", {})
+            if guild_id is not None
+            else {}
+        )
+        assisted = naming_settings.get("mode", "assisted") == "assisted"
         copy_command = f"@Pokétwo#8236 c {best_name.casefold()}"
-        content = [
-            f"{pokemon_name} {icons} {confidence:.2f}%",
-            f"Best name: {best_name}",
-        ]
+        content = [f"{pokemon_name} {icons} {confidence:.2f}%"]
+        if assisted:
+            content.append(f"Best name: {best_name}")
         embed = discord.Embed(
             title=f"Catch {pokemon_name}",
             color=discord.Color.blurple(),
@@ -3086,7 +3094,7 @@ class PokéTwoNamingBot(commands.Cog):
             content.append("Do not catch this Pokémon.")
             embed.title = "MissingNo detected"
             embed.description = "**Do not catch this Pokémon.**"
-        else:
+        elif assisted:
             embed.description = f"**Copy Below**\n```\n{copy_command}\n```"
 
         if guild_id is not None:
@@ -3135,9 +3143,9 @@ class PokéTwoNamingBot(commands.Cog):
                         f"<@{user_id}>" for user_id in quest_pingers
                     )
                     content.append(f"Quest pings: {mentions}")
-            if not is_missingno:
+            if assisted and not is_missingno:
                 content.append(f"Click to Copy -> `{copy_command}`")
-        elif not is_missingno:
+        elif assisted and not is_missingno:
             content.append(f"Click to Copy -> `{copy_command}`")
         return "\n".join(content), embed
 
