@@ -5234,13 +5234,16 @@ class PokéTwoNamingBot(commands.Cog):
                         asyncio.create_task(
                             self._read_spawn_image_url(optimized_url)
                         ),
-                        asyncio.create_task(attachment.read(use_cached=True)),
+                        asyncio.create_task(
+                            self._read_spawn_attachment_with_retry(attachment)
+                        ),
                     }
                     image_data = await self.first_spawn_download(
                         downloads, log_errors=False
                     )
                     if image_data is not None:
                         return image_data, perf_counter() - started
+                    return None, perf_counter() - started
                 else:
                     try:
                         image_data = await attachment.read(use_cached=True)

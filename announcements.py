@@ -10,8 +10,8 @@ PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
     "**Faster Pokémon naming responses**\n"
-    "• Pokédex pings stop scanning a member's queue as soon as the spawned "
-    "Pokémon is found, speeding up responses for large queues."
+    "• Spawn image downloads now race Discord's resized media proxy against "
+    "the original attachment CDN URL to use whichever responds first."
 )
 
 

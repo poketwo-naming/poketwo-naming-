@@ -275,6 +275,45 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("height=232", optimized_url)
         self.assertIn("format=webp", optimized_url)
         self.assertIn("ex=123", optimized_url)
+        attachment.read.assert_awaited_once_with()
+
+    async def test_spawn_image_download_uses_original_url_if_proxy_fails(self):
+        attachment = SimpleNamespace(
+            content_type="image/png",
+            proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
+            read=AsyncMock(return_value=self.image_data),
+        )
+        self.cog.http_session = object()
+        self.cog._read_spawn_image_url = AsyncMock(side_effect=TimeoutError())
+
+        image_data, _ = await PokéTwoNamingBot._get_spawn_image(
+            self.cog,
+            self.message_for_attachment(attachment),
+        )
+
+        self.assertEqual(image_data, self.image_data)
+        attachment.read.assert_awaited_once_with()
+
+    async def test_spawn_image_download_uses_original_url_when_proxy_is_slow(self):
+        async def slow_proxy(**_kwargs):
+            await asyncio.sleep(1)
+            return self.image_data
+
+        attachment = SimpleNamespace(
+            content_type="image/png",
+            proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
+            read=AsyncMock(return_value=self.image_data),
+        )
+        self.cog.http_session = object()
+        self.cog._read_spawn_image_url = AsyncMock(side_effect=slow_proxy)
+
+        image_data, _ = await PokéTwoNamingBot._get_spawn_image(
+            self.cog,
+            self.message_for_attachment(attachment),
+        )
+
+        self.assertEqual(image_data, self.image_data)
+        attachment.read.assert_awaited_once_with()
 
     async def test_repeated_spawn_url_skips_download_and_inference(self):
         spawn_url = "https://media.discordapp.net/event-spawn.webp"
