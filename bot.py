@@ -5235,11 +5235,24 @@ class PokéTwoNamingBot(commands.Cog):
                         image_urls.append(original_url)
                     image_urls.append(optimized_url)
                     image_data = await self._read_first_spawn_image(
-                        image_urls
+                        image_urls,
+                        report_failure=False,
                     )
                     if image_data is not None:
                         return image_data, perf_counter() - started
-                    return None, perf_counter() - started
+                    try:
+                        image_data = await attachment.read()
+                    except (
+                        aiohttp.ClientError,
+                        discord.HTTPException,
+                        TimeoutError,
+                    ) as error:
+                        print(
+                            "Could not download Pokétwo spawn image from Discord's "
+                            f"attachment URL: {error}"
+                        )
+                        return None, perf_counter() - started
+                    return image_data, perf_counter() - started
                 else:
                     try:
                         image_data = await attachment.read(use_cached=True)
@@ -5321,6 +5334,8 @@ class PokéTwoNamingBot(commands.Cog):
     async def _read_first_spawn_image(
         self,
         image_urls: list[str],
+        *,
+        report_failure: bool = True,
     ) -> bytes | None:
         """Try each image route once in the supplied order."""
         errors = []
@@ -5329,7 +5344,7 @@ class PokéTwoNamingBot(commands.Cog):
                 return await self._read_spawn_image_url(image_url)
             except (aiohttp.ClientError, TimeoutError) as error:
                 errors.append(error)
-        if errors:
+        if errors and report_failure:
             print(
                 "Could not download Pokétwo spawn image from Discord's "
                 f"media URLs: {errors[-1]}"

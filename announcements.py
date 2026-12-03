@@ -9,9 +9,11 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**More accurate spawn naming**\n"
-    "• Recognition now uses the original image when available, with Discord's "
-    "resized proxy only as a fallback."
+    "**Christmas sprites and more reliable spawn downloads**\n"
+    "• Added Christmas artwork for Butterfree, Iron Boulder, Iron Crown, Kakuna, "
+    "Marshadow, Metapod, Terastal Terapagos, and Weedle.\n"
+    "• Spawn image downloads now fall back to Discord's attachment reader when "
+    "direct media URLs fail."
 )
 
 

@@ -168,6 +168,32 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         embed = self.channel.send.await_args.kwargs["embed"]
         self.assertTrue(embed.thumbnail.url.endswith("/official-artwork/6.png"))
 
+    def test_new_christmas_sprites_are_indexed_and_url_encoded(self):
+        self.cog.bot_state = {
+            "guild_settings": {"123": {"naming": {"sprite_theme": "christmas"}}}
+        }
+        self.cog.christmas_sprite_files = PokéTwoNamingBot.load_sprite_files(
+            "Christmas_Sprites"
+        )
+
+        for pokemon_name, filename in (
+            ("Butterfree", "butterfree.png"),
+            ("Iron Boulder", "iron boulder.png"),
+            ("Iron Crown", "iron crown.png"),
+            ("Kakuna", "kakuna.png"),
+            ("Marshadow", "marshadow.png"),
+            ("Metapod", "metapod.png"),
+            ("Terastal Terapagos", "Terastal Terapagos.png"),
+            ("Weedle", "weedle.png"),
+        ):
+            with self.subTest(pokemon_name=pokemon_name):
+                self.assertEqual(
+                    self.cog.christmas_sprite_url(pokemon_name, 123),
+                    f"https://raw.githubusercontent.com/poketwo-naming/"
+                    f"poketwo-naming-/main/Christmas_Sprites/"
+                    f"{filename.replace(' ', '%20')}",
+                )
+
     async def test_spawn_preview_is_included_in_the_initial_response(self):
         self.recognize.return_value = ("Pikachu", 99.0, 0.02)
         self.cog.pokemon_sprite_ids["Pikachu"] = 25
@@ -288,6 +314,29 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
             "width=232",
             self.cog._read_spawn_image_url.await_args_list[1].args[0],
         )
+
+    async def test_spawn_image_download_falls_back_to_discord_reader(self):
+        attachment = SimpleNamespace(
+            content_type="image/png",
+            proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
+            read=AsyncMock(return_value=self.image_data),
+            url="https://cdn.discordapp.com/image.png?ex=123&is=456",
+        )
+        self.cog.http_session = object()
+        self.cog._read_spawn_image_url = AsyncMock(
+            side_effect=[TimeoutError(), TimeoutError()]
+        )
+
+        with patch("builtins.print") as log:
+            image_data, _ = await PokéTwoNamingBot._get_spawn_image(
+                self.cog,
+                self.message_for_attachment(attachment),
+            )
+
+        self.assertEqual(image_data, self.image_data)
+        attachment.read.assert_awaited_once_with()
+        self.assertEqual(self.cog._read_spawn_image_url.await_count, 2)
+        log.assert_not_called()
 
     async def test_spawn_image_download_does_not_fetch_proxy_after_original(self):
         attachment = SimpleNamespace(
