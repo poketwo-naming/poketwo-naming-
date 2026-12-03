@@ -5055,6 +5055,8 @@ class PokéTwoNamingBot(commands.Cog):
                         inline=True,
                     )
                 dex_owners = dex_ping_owners(self, message.guild.id, pokemon_name)
+            if image_data is None:
+                raise RuntimeError("Low-confidence spawn review requires its image")
             embed.set_image(url="attachment://spawn-review.webp")
             with Image.open(BytesIO(image_data)) as image:
                 review_buffer = BytesIO()
@@ -5092,6 +5094,8 @@ class PokéTwoNamingBot(commands.Cog):
             elif pokemon_name in CUSTOM_SPRITE_IDENTIFIERS:
                 thumbnail_url = image_url
                 if thumbnail_url is None:
+                    if image_data is None:
+                        raise RuntimeError("Spawn thumbnail requires its source image")
                     thumbnail_buffer = BytesIO()
                     with Image.open(BytesIO(image_data)) as image:
                         image.convert("RGB").save(
@@ -7527,7 +7531,7 @@ class PokéTwoNamingBot(commands.Cog):
                     return []
                 data = await resp.json()
 
-            moves_by_level: dict[int | str, dict] = {}
+            moves_by_level: dict[str, dict] = {}
 
             for move_info in data.get("moves", []):
                 move_name = move_info["move"]["name"]
