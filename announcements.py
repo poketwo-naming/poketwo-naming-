@@ -9,11 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**More reliable naming under heavy incense activity**\n"
-    "• Spawn images now use one resized media request at a time, with a single "
-    "original-URL fallback and shorter timeouts.\n"
-    "• Prediction previews are included in the first response to avoid a "
-    "follow-up Discord message edit."
+    "**Not Assisted naming now uses plain text**\n"
+    "• Not Assisted predictions no longer include an embed or thumbnail; "
+    "Assisted mode keeps its preview and copy-ready catch command."
 )
 
 

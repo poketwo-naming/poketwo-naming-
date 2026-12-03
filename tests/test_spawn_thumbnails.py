@@ -132,6 +132,18 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cog.last_spawn_metrics["send"], self.cog.message_send_times[0])
         self.assertEqual(list(self.cog.spawn_metrics), [self.cog.last_spawn_metrics])
 
+    async def test_not_assisted_spawn_sends_plain_text_without_embed_or_file(self):
+        self.cog.bot_state = {
+            "guild_settings": {"123": {"naming": {"mode": "not_assisted"}}}
+        }
+        self.recognize.return_value = ("Pikachu", 99.0, 0.02)
+
+        with patch("bot.os.path.isfile", return_value=False):
+            await self.cog.handle_poketwo_spawn(self.message)
+
+        sent = self.channel.send.await_args.kwargs
+        self.assertEqual(sent, {"content": "prediction"})
+
     async def test_christmas_spawn_theme_uses_matching_sprite_and_falls_back(self):
         self.cog.bot_state = {
             "guild_settings": {"123": {"naming": {"sprite_theme": "christmas"}}}

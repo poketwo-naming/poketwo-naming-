@@ -2045,7 +2045,7 @@ class NamingSettingsView(discord.ui.LayoutView):
                 + (
                     "Assisted includes copy-ready catch commands with predictions."
                     if assisted
-                    else "Not Assisted shows predictions without copy-paste content."
+                    else "Not Assisted shows plain-text predictions without embeds or copy-paste content."
                 ),
                 accessory=self.SettingButton(
                     self,
@@ -5098,46 +5098,60 @@ class PokéTwoNamingBot(commands.Cog):
                 message.guild.id if message.guild else None,
                 shiny_hunters,
             )
-            custom_sprite = (
-                self.christmas_sprite_url(
-                    pokemon_name, message.guild.id if message.guild else None
-                )
-                or self.custom_sprite_url(pokemon_name)
+            naming_mode = (
+                self.bot_state.get("guild_settings", {})
+                .get(str(message.guild.id), {})
+                .get("naming", {})
+                .get("mode", "assisted")
+                if message.guild
+                else "assisted"
             )
-            if custom_sprite is not None:
-                thumbnail_url = custom_sprite
-            elif pokemon_name in CUSTOM_SPRITE_IDENTIFIERS:
-                thumbnail_url = image_url
-                if thumbnail_url is None:
-                    if image_data is None:
-                        raise RuntimeError("Spawn thumbnail requires its source image")
-                    thumbnail_buffer = BytesIO()
-                    with Image.open(BytesIO(image_data)) as image:
-                        image.convert("RGB").save(
+            if naming_mode == "assisted":
+                custom_sprite = (
+                    self.christmas_sprite_url(
+                        pokemon_name,
+                        message.guild.id if message.guild else None,
+                    )
+                    or self.custom_sprite_url(pokemon_name)
+                )
+                if custom_sprite is not None:
+                    thumbnail_url = custom_sprite
+                elif pokemon_name in CUSTOM_SPRITE_IDENTIFIERS:
+                    thumbnail_url = image_url
+                    if thumbnail_url is None:
+                        if image_data is None:
+                            raise RuntimeError(
+                                "Spawn thumbnail requires its source image"
+                            )
+                        thumbnail_buffer = BytesIO()
+                        with Image.open(BytesIO(image_data)) as image:
+                            image.convert("RGB").save(
+                                thumbnail_buffer,
+                                format="WEBP",
+                                quality=85,
+                            )
+                        thumbnail_buffer.seek(0)
+                        thumbnail_file = discord.File(
                             thumbnail_buffer,
-                            format="WEBP",
-                            quality=85,
+                            filename="pokemon.webp",
                         )
-                    thumbnail_buffer.seek(0)
-                    thumbnail_file = discord.File(
-                        thumbnail_buffer,
-                        filename="pokemon.webp",
-                    )
+                else:
+                    sprite_id = self.pokemon_sprite_ids.get(pokemon_name)
+                    if sprite_id is not None:
+                        thumbnail_url = (
+                            "https://raw.githubusercontent.com/PokeAPI/sprites/master/"
+                            "sprites/pokemon/other/official-artwork/"
+                            f"{sprite_id}.png"
+                        )
+                if thumbnail_url is not None:
+                    embed.set_thumbnail(url=thumbnail_url)
+                elif thumbnail_file is not None:
+                    embed.set_thumbnail(url="attachment://pokemon.webp")
+                send_kwargs = {"content": content, "embed": embed}
+                if thumbnail_file is not None:
+                    send_kwargs["file"] = thumbnail_file
             else:
-                sprite_id = self.pokemon_sprite_ids.get(pokemon_name)
-                if sprite_id is not None:
-                    thumbnail_url = (
-                        "https://raw.githubusercontent.com/PokeAPI/sprites/master/"
-                        "sprites/pokemon/other/official-artwork/"
-                        f"{sprite_id}.png"
-                    )
-            if thumbnail_url is not None:
-                embed.set_thumbnail(url=thumbnail_url)
-            elif thumbnail_file is not None:
-                embed.set_thumbnail(url="attachment://pokemon.webp")
-            send_kwargs = {"content": content, "embed": embed}
-            if thumbnail_file is not None:
-                send_kwargs["file"] = thumbnail_file
+                send_kwargs = {"content": content}
 
         send_started = perf_counter()
         await message.channel.send(**send_kwargs)

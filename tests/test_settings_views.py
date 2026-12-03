@@ -65,7 +65,8 @@ class SettingsViewTests(unittest.IsolatedAsyncioTestCase):
             "not_assisted",
         )
         self.assertEqual(mode_section().accessory.label, "Not Assisted")
-        self.assertIn("without copy-paste content", mode_section().children[0].content)
+        self.assertIn("without embeds", mode_section().children[0].content)
+        self.assertIn("copy-paste content", mode_section().children[0].content)
 
         await mode_section().accessory.callback(self.interaction)
         self.assertEqual(view.get_naming_settings()["mode"], "assisted")

@@ -64,8 +64,9 @@ Christmas artwork for spawn predictions and non-shiny starboard posts. The
 setting is per server and defaults to Normal. Christmas artwork is used only
 when a matching `Christmas_Sprites/<Pokémon name>.png` exists; other Pokémon
 keep their usual artwork. The shiny starboard always keeps its usual artwork.
-Use `v!settings` → **Naming** → **Naming Mode** to choose Assisted (copy-ready
-catch commands) or Not Assisted (predictions without copy-paste content).
+Use `v!settings` → **Naming** → **Naming Mode** to choose Assisted (embeds and
+copy-ready catch commands) or Not Assisted (plain-text predictions without
+embeds or copy-paste content).
 Turning Naming off stops spawn recognition and image downloads in that server;
 other servers and features remain active.
 Use `v!settings` → **Roles & Channels**, then the next page, to select channels
