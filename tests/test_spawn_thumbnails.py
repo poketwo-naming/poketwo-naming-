@@ -275,7 +275,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("height=232", optimized_url)
         self.assertIn("format=webp", optimized_url)
         self.assertIn("ex=123", optimized_url)
-        attachment.read.assert_awaited_once_with()
+        attachment.read.assert_not_awaited()
 
     async def test_spawn_image_download_uses_original_url_if_proxy_fails(self):
         attachment = SimpleNamespace(
@@ -295,7 +295,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         attachment.read.assert_awaited_once_with()
 
     async def test_spawn_image_download_uses_original_url_when_proxy_is_slow(self):
-        async def slow_proxy(**_kwargs):
+        async def slow_proxy(*_args, **_kwargs):
             await asyncio.sleep(1)
             return self.image_data
 

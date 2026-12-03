@@ -61,6 +61,7 @@ INCENSE_PURCHASE_PAUSE_WINDOW_SECONDS = 10 * 60 * 60
 TRAINING_ROOT = "pokemon_images/training_data"
 TRAINING_COLLECTION_FILE = "pokemon_images/new_training_images.json"
 SPAWN_DOWNLOAD_SIZE = 232
+SPAWN_CDN_FALLBACK_DELAY_SECONDS = 0.2
 MODEL_READ_VERSION = "V2.0.0"
 TRAINING_REVIEWER_USER_IDS = {217819108329259008}
 BOT_STATE_FILE = os.getenv("BOT_STATE_FILE", "bot_state.json")
@@ -3632,7 +3633,7 @@ class PokéTwoNamingBot(commands.Cog):
                 message_id=int(message_id),
             )
         connector = aiohttp.TCPConnector(
-            limit=20,
+            limit=2048,
             ttl_dns_cache=300,
             keepalive_timeout=60,
         )
@@ -5256,13 +5257,17 @@ class PokéTwoNamingBot(commands.Cog):
                 if optimized_url is not None and getattr(
                     self, "http_session", None
                 ) is not None:
+                    async def read_original_after_delay() -> bytes:
+                        await asyncio.sleep(SPAWN_CDN_FALLBACK_DELAY_SECONDS)
+                        return await self._read_spawn_attachment_with_retry(
+                            attachment
+                        )
+
                     downloads = {
                         asyncio.create_task(
                             self._read_spawn_image_url(optimized_url)
                         ),
-                        asyncio.create_task(
-                            self._read_spawn_attachment_with_retry(attachment)
-                        ),
+                        asyncio.create_task(read_original_after_delay()),
                     }
                     image_data = await self.first_spawn_download(
                         downloads, log_errors=False

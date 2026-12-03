@@ -9,9 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Naming off frees recognition capacity**\n"
-    "• Disabling Naming now skips spawn recognition and image downloads in that "
-    "server while keeping other bot features active."
+    "**Faster naming under heavy incense activity**\n"
+    "• Raised the spawn image connection pool to support large spawn bursts and "
+    "delayed the full-size CDN fallback to reduce duplicate downloads."
 )
 
 
