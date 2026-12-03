@@ -238,7 +238,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(image_data, self.image_data)
         self.assertEqual(attachment.read.await_count, 2)
 
-    async def test_spawn_image_download_uses_optimized_proxy_first(self):
+    async def test_spawn_image_download_prefers_original_url(self):
         attachment = SimpleNamespace(
             content_type="image/png",
             proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
@@ -254,15 +254,14 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(image_data, self.image_data)
-        optimized_url = self.cog._read_spawn_image_url.await_args.args[0]
-        self.assertIn("width=232", optimized_url)
-        self.assertIn("height=232", optimized_url)
-        self.assertIn("format=webp", optimized_url)
-        self.assertIn("ex=123", optimized_url)
+        self.assertEqual(
+            self.cog._read_spawn_image_url.await_args.args[0],
+            attachment.url,
+        )
         attachment.read.assert_not_awaited()
         self.cog._read_spawn_image_url.assert_awaited_once()
 
-    async def test_spawn_image_download_uses_original_url_if_proxy_fails(self):
+    async def test_spawn_image_download_uses_proxy_if_original_fails(self):
         attachment = SimpleNamespace(
             content_type="image/png",
             proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
@@ -281,8 +280,16 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(image_data, self.image_data)
         self.assertEqual(self.cog._read_spawn_image_url.await_count, 2)
+        self.assertEqual(
+            self.cog._read_spawn_image_url.await_args_list[0].args[0],
+            attachment.url,
+        )
+        self.assertIn(
+            "width=232",
+            self.cog._read_spawn_image_url.await_args_list[1].args[0],
+        )
 
-    async def test_spawn_image_download_does_not_duplicate_a_successful_proxy(self):
+    async def test_spawn_image_download_does_not_fetch_proxy_after_original(self):
         attachment = SimpleNamespace(
             content_type="image/png",
             proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
@@ -349,13 +356,15 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(image_data, self.image_data)
-        self.cog.http_session.get.assert_called_once()
-        requested_url = self.cog.http_session.get.call_args.args[0]
+        self.assertEqual(self.cog.http_session.get.call_count, 2)
+        original_url = self.cog.http_session.get.call_args_list[0].args[0]
+        requested_url = self.cog.http_session.get.call_args_list[1].args[0]
+        self.assertEqual(original_url, original)
         self.assertTrue(requested_url.startswith(proxy.split("?")[0]))
         self.assertIn("width=232", requested_url)
         self.assertNotEqual(requested_url, original)
 
-    async def test_embed_spawn_falls_back_to_original_after_proxy_fails(self):
+    async def test_embed_spawn_falls_back_to_proxy_after_original_fails(self):
         self.message.attachments = []
         self.message.embeds = [
             SimpleNamespace(
@@ -381,6 +390,14 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(image_data, self.image_data)
         self.assertEqual(self.cog.http_session.get.call_count, 2)
+        self.assertEqual(
+            self.cog.http_session.get.call_args_list[0].args[0],
+            "https://cdn.example/spawn.jpg",
+        )
+        self.assertIn(
+            "width=232",
+            self.cog.http_session.get.call_args_list[1].args[0],
+        )
 
     async def test_embed_spawn_attempts_each_media_route_only_once(self):
         self.message.attachments = []

@@ -5229,10 +5229,11 @@ class PokéTwoNamingBot(commands.Cog):
                 if optimized_url is not None and getattr(
                     self, "http_session", None
                 ) is not None:
-                    image_urls = [optimized_url]
+                    image_urls = []
                     original_url = getattr(attachment, "url", None)
                     if original_url:
                         image_urls.append(original_url)
+                    image_urls.append(optimized_url)
                     image_data = await self._read_first_spawn_image(
                         image_urls
                     )
@@ -5277,6 +5278,7 @@ class PokéTwoNamingBot(commands.Cog):
         for embed in getattr(message, "embeds", []):
             for image in (embed.image, embed.thumbnail):
                 if image and image.url == image_url:
+                    image_urls.append(image_url)
                     proxy_url = self.optimized_spawn_image_url(image)
                     if proxy_url:
                         image_urls.append(proxy_url)
@@ -5284,7 +5286,8 @@ class PokéTwoNamingBot(commands.Cog):
             else:
                 continue
             break
-        image_urls.append(image_url)
+        if not image_urls:
+            image_urls.append(image_url)
         image_data = await self._read_first_spawn_image(image_urls)
         return image_data, perf_counter() - started
 
@@ -5319,7 +5322,7 @@ class PokéTwoNamingBot(commands.Cog):
         self,
         image_urls: list[str],
     ) -> bytes | None:
-        """Try each image route once, preferring the resized proxy."""
+        """Try each image route once in the supplied order."""
         errors = []
         for image_url in dict.fromkeys(image_urls):
             try:

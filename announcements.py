@@ -9,9 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Not Assisted naming now uses plain text**\n"
-    "• Not Assisted predictions no longer include an embed or thumbnail; "
-    "Assisted mode keeps its preview and copy-ready catch command."
+    "**More accurate spawn naming**\n"
+    "• Recognition now uses the original image when available, with Discord's "
+    "resized proxy only as a fallback."
 )
 
 

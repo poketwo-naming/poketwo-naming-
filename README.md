@@ -11,8 +11,8 @@ A Discord bot designed to help Pokétwo players manage and name their Pokémon c
 - **Catch Starboards** - Post rare/regional and partner Eevee/Pikachu, shiny, and Gigantamax or extreme-IV catches
 - **Bot Status** - Check if the bot is online
 
-Spawn images use Discord's resized media proxy where available, then try the
-original image URL once if needed. Prediction previews are included in the
+Spawn recognition uses the original image URL when available, with Discord's
+resized media proxy as a fallback. Prediction previews are included in the
 initial response rather than added with a follow-up message edit.
 
 When Vivillon joins a server, it posts a naming introduction and the optional
