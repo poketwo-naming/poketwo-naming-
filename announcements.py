@@ -10,12 +10,12 @@ PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
     "**Updated Pokémon spawn rates and fixed Gigantamax starboard**\n"
-    "• Updated spawn rates: Alolan Grimer (1/128), Alolan Raticate (1/273), "
-    "Phantump (1/597), Spinarak (1/490), Kartana (1/4777)\n"
+    "• Added new special variant Pokémon spawn rates: Pottery Alolan Grimer (1/128), "
+    "Clockwork Alolan Raticate (1/273), Woodworking Phantump (1/597), "
+    "Knitting Spinarak ft. Pincurchin (1/490), Origami Kartana (1/4777)\n"
     "• Increased HTTP timeout for more reliable spawn image downloads from Discord.\n"
-    "• Added missing G-Max spawn rates: Cinderace, Gengar, Grimmsnarl, Inteleon, Lapras, "
-    "Melmetal, Toxtricity, Low Key Toxtricity, Urshifu, Rapid Strike Urshifu - "
-    "all G-Max Pokémon should now appear on the Vivillon starboard."
+    "• Added missing G-Max spawn rates for all Gigantamax Pokémon on Vivillon starboard.\n"
+    "• Fixed bot to name every spawn during active incenses (no more skipping)."
 )
 
 
