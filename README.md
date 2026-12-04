@@ -13,7 +13,10 @@ A Discord bot designed to help Pokétwo players manage and name their Pokémon c
 
 Spawn recognition uses the original image URL when available, with Discord's
 resized media proxy as a fallback. Prediction previews are included in the
-initial response rather than added with a follow-up message edit.
+initial response rather than added with a follow-up message edit. Predictions
+are cached only for identical image contents, not by image URL.
+Reported Venipede and Scyther images are also used as close-match references
+for their resized spawn images.
 
 When Vivillon joins a server, it posts a naming introduction and the optional
 support embed in the system channel or another accessible text channel. The

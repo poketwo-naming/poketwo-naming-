@@ -356,7 +356,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(image_data, self.image_data)
         self.cog._read_spawn_image_url.assert_awaited_once()
 
-    async def test_repeated_spawn_url_skips_download_and_inference(self):
+    async def test_reused_spawn_url_downloads_each_image(self):
         spawn_url = "https://media.discordapp.net/event-spawn.webp"
         self.message.attachments = [
             SimpleNamespace(
@@ -366,19 +366,24 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
         self.message.embeds = []
-        self.recognize.return_value = ("Pikachu", 99.0, 0.02)
-        self.cog.pokemon_sprite_ids["Pikachu"] = 25
+        self.recognize.side_effect = [
+            ("Shaymin", 97.53, 0.02),
+            ("Venipede", 96.0, 0.02),
+        ]
+        self.cog._get_spawn_image.side_effect = [
+            (b"first spawn", 0.01),
+            (b"second spawn", 0.01),
+        ]
 
         await self.cog.handle_poketwo_spawn(self.message)
-        self.cog._get_spawn_image.assert_awaited_once()
-        self.recognize.assert_called_once()
-
         await self.cog.handle_poketwo_spawn(self.message)
 
-        self.cog._get_spawn_image.assert_awaited_once()
-        self.recognize.assert_called_once()
-        self.assertEqual(list(self.cog.image_download_times), [0.01, 0.0])
-        self.assertEqual(list(self.cog.inference_times), [0.02, 0.0])
+        self.assertEqual(self.cog._get_spawn_image.await_count, 2)
+        self.assertEqual(self.recognize.call_count, 2)
+        self.assertEqual(
+            [call.args[0] for call in self.cog.format_spawn_prediction.call_args_list],
+            ["Shaymin", "Venipede"],
+        )
 
     async def test_embed_spawn_uses_proxy_when_original_returns_bad_request(self):
         original = "https://cdn.discordapp.com/spawn.jpg?ex=123&"

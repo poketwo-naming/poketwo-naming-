@@ -2818,9 +2818,6 @@ class PokéTwoNamingBot(commands.Cog):
         self.message_send_times = deque(maxlen=100)
         self.spawn_metrics = deque(maxlen=100)
         self.spawn_prediction_cache: OrderedDict[bytes, tuple[str, float]] = OrderedDict()
-        self.spawn_url_prediction_cache: OrderedDict[
-            str, tuple[str, float]
-        ] = OrderedDict()
         self.store_times = deque(maxlen=100)
         self.last_spawn_metrics = None
         self.recognized_spawn_count = 0
@@ -4958,49 +4955,16 @@ class PokéTwoNamingBot(commands.Cog):
         """Identify a Pokétwo spawn and report the predicted Pokémon."""
         started = perf_counter()
         image_url = self.spawn_image_url(message)
-        url_prediction_cache = getattr(
-            self, "spawn_url_prediction_cache", None
-        )
-        if url_prediction_cache is None:
-            url_prediction_cache = OrderedDict()
-            self.spawn_url_prediction_cache = url_prediction_cache
-        cached_prediction = (
-            url_prediction_cache.get(image_url)
-            if image_url is not None
-            else None
-        )
-        if cached_prediction is not None:
-            url_prediction_cache.move_to_end(image_url)
-            needs_review_image = (
-                message.channel.id == TRAINING_REVIEW_CHANNEL_ID
-                and cached_prediction[1] < REVIEW_CONFIDENCE_THRESHOLD
+        image_data, download_seconds = await self._get_spawn_image(message)
+        if image_data is None:
+            return
+        try:
+            pokemon_name, confidence, inference_seconds = (
+                await self.recognize_cached_spawn_image(image_data)
             )
-        else:
-            needs_review_image = False
-        if cached_prediction is not None and not needs_review_image:
-            pokemon_name, confidence = cached_prediction
-            inference_seconds = 0.0
-            download_seconds = 0.0
-            image_data = None
-        else:
-            image_data, download_seconds = await self._get_spawn_image(message)
-            if image_data is None:
-                return
-            try:
-                pokemon_name, confidence, inference_seconds = (
-                    await self.recognize_cached_spawn_image(image_data)
-                )
-            except (UnidentifiedImageError, OSError) as error:
-                print(f"Could not read Pokétwo spawn image: {error}")
-                return
-            if image_url is not None:
-                url_prediction_cache[image_url] = (
-                    pokemon_name,
-                    confidence,
-                )
-                url_prediction_cache.move_to_end(image_url)
-                if len(url_prediction_cache) > 1024:
-                    url_prediction_cache.popitem(last=False)
+        except (UnidentifiedImageError, OSError) as error:
+            print(f"Could not read Pokétwo spawn image: {error}")
+            return
 
         missingno_pause = False
         if pokemon_name.casefold() == "missingno":

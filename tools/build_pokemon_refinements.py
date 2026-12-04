@@ -26,6 +26,10 @@ from pokemon_recognition import (  # noqa: E402
 )
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
+REPORTED_IMAGES = (
+    ("venipede.png", "Venipede"),
+    ("scyther.png", "Scyther"),
+)
 DEFAULT_CLASSES = [
     "Alolan Geodude",
     "Alolan Meowth",
@@ -71,6 +75,27 @@ DEFAULT_CLASSES = [
 DEFAULT_CLASSES.extend(
     name for name in FORM_FOCUSED_CLASSES if name not in DEFAULT_CLASSES
 )
+
+
+def build_reported_references(recognizer):
+    class_ids = {str(name): i for i, name in enumerate(recognizer.classes)}
+    embeddings, labels = [], []
+    source = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "spawns"
+    for filename, name in REPORTED_IMAGES:
+        with Image.open(source / filename) as image:
+            variants = [image] + [
+                image.resize((width, round(width * image.height / image.width)))
+                for width in (384, 320, 280, 256, 232)
+            ]
+            for variant in variants:
+                tensor = np.expand_dims(preprocess(variant), axis=0)
+                embedding = np.asarray(
+                    recognizer.session.run(None, {recognizer.input_name: tensor})[0]
+                )[0]
+                embedding /= max(float(np.linalg.norm(embedding)), 1e-8)
+                embeddings.append(embedding.astype(np.float16))
+                labels.append(class_ids[name])
+    return np.stack(embeddings), np.asarray(labels, dtype=np.int64)
 
 
 def main():
@@ -207,11 +232,14 @@ def main():
     ) != len(MOUSE_REFINEMENT_CLASSES):
         raise ValueError("Mouse refinement requires images for every mouse class")
 
+    reported_embeddings, reported_labels = build_reported_references(recognizer)
     np.savez_compressed(
         args.output,
         embeddings=np.stack(embeddings),
         labels=np.asarray(labels),
         classes=recognizer.classes,
+        reported_embeddings=reported_embeddings,
+        reported_labels=reported_labels,
         focused_centroids=focused_centroids,
         focused_class_ids=focused_class_ids,
         form_focused_centroids=form_focused_centroids,

@@ -23,6 +23,8 @@ class PokemonRecognitionTests(unittest.TestCase):
         )
         self.recognizer.refinement_class_ids = set()
         self.recognizer.refinement_labels = np.array([], dtype=np.int64)
+        self.recognizer.reported_embeddings = np.empty((0, 2), dtype=np.float32)
+        self.recognizer.reported_labels = np.array([], dtype=np.int64)
         self.recognizer.mouse_labels = np.array([], dtype=np.int64)
         self.recognizer.focused_class_id_set = set()
         self.recognizer.form_focused_class_id_set = set()
@@ -37,6 +39,20 @@ class PokemonRecognitionTests(unittest.TestCase):
         self.assertGreaterEqual(elapsed, 0)
 
     def test_centroid_prediction_and_confidence(self):
+        self.assert_prediction("First", 0.1)
+
+    def test_close_reported_reference_overrides_wrong_centroid(self):
+        self.recognizer.reported_embeddings = np.array(
+            [[0.99, 0.0], [0.7, 0.0]], dtype=np.float32
+        )
+        self.recognizer.reported_labels = np.array([1, 2])
+        self.assert_prediction("Second", 0.09)
+
+    def test_distant_reported_reference_keeps_centroid_prediction(self):
+        self.recognizer.reported_embeddings = np.array(
+            [[0.97, 0.0]], dtype=np.float32
+        )
+        self.recognizer.reported_labels = np.array([1])
         self.assert_prediction("First", 0.1)
 
     def test_refinement_prediction_and_confidence(self):
@@ -308,6 +324,21 @@ class SpawnImageRecognitionTests(unittest.TestCase):
         with Image.open(source) as image:
             for variant in (image, image.resize((384, 240)), ImageOps.mirror(image)):
                 self.assertEqual(recognizer.recognize(variant)[0], "Vullaby")
+
+    def test_reported_venipede_and_scyther_spawn_images(self):
+        source = Path(__file__).parent / "fixtures" / "spawns"
+        recognizer = PokemonImageRecognizer()
+        for filename, expected in (
+            ("venipede.png", "Venipede"),
+            ("scyther.png", "Scyther"),
+        ):
+            with self.subTest(pokemon=expected), Image.open(source / filename) as image:
+                variants = [image] + [
+                    image.resize((width, round(width * image.height / image.width)))
+                    for width in (512, 384, 360, 320, 280, 256, 232)
+                ]
+                for variant in variants:
+                    self.assertEqual(recognizer.recognize(variant)[0], expected)
 
     def test_reported_blipbug_spawn_images(self):
         source = Path("pokemon_images/training_data/Blipbug")

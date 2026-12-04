@@ -9,13 +9,11 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Updated Pokémon spawn rates and fixed Gigantamax starboard**\n"
-    "• Added new special variant Pokémon spawn rates: Pottery Alolan Grimer (1/128), "
-    "Clockwork Alolan Raticate (1/273), Woodworking Phantump (1/597), "
-    "Knitting Spinarak ft. Pincurchin (1/490), Origami Kartana (1/4777)\n"
-    "• Increased HTTP timeout for more reliable spawn image downloads from Discord.\n"
-    "• Added missing G-Max spawn rates for all Gigantamax Pokémon on Vivillon starboard.\n"
-    "• Fixed bot to name every spawn during active incenses (no more skipping)."
+    "**Spawn recognition update**\n"
+    "• Improved recognition for the reported Venipede and Scyther spawn images, "
+    "including resized versions.\n"
+    "• Fixed stale predictions when a spawn image URL is reused. Each spawn image "
+    "is downloaded before matching, and identical images can still reuse predictions."
 )
 
 

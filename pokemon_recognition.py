@@ -14,6 +14,7 @@ RESIZE_SIZE = 232
 MEAN = np.asarray([0.485, 0.456, 0.406], dtype=np.float32)[:, None, None]
 STD = np.asarray([0.229, 0.224, 0.225], dtype=np.float32)[:, None, None]
 REFINEMENT_MATCH_THRESHOLD = 0.96
+REPORTED_REFERENCE_MATCH_THRESHOLD = 0.98
 FORM_FOCUSED_REFINEMENT_MATCH_THRESHOLD = 0.94
 MOUSE_REFINEMENT_MATCH_THRESHOLD = 0.90
 MOUSE_REFINEMENT_CLASSES = ("Tandemaus", "Maushold", "Family of Three Maushold")
@@ -273,6 +274,16 @@ class PokemonImageRecognizer:
             )
             self.refinement_labels = refinements["labels"]
             self.refinement_classes = refinements["classes"]
+            self.reported_embeddings = (
+                refinements["reported_embeddings"].astype(np.float32)
+                if "reported_embeddings" in refinements.files
+                else np.empty((0, self.centroids.shape[1]), dtype=np.float32)
+            )
+            self.reported_labels = (
+                refinements["reported_labels"].astype(np.int64)
+                if "reported_labels" in refinements.files
+                else np.empty(0, dtype=np.int64)
+            )
             self.focused_centroids = (
                 refinements["focused_centroids"].astype(np.float32)
                 if "focused_centroids" in refinements.files
@@ -321,7 +332,26 @@ class PokemonImageRecognizer:
         top_two = np.argpartition(scores, -2)[-2:]
         second_best, best = top_two[np.argsort(scores[top_two])]
         predicted_name = str(self.classes[best])
-        if int(best) in self.form_focused_class_id_set:
+        reported_scores = self.reported_embeddings @ embedding
+        if (
+            len(reported_scores)
+            and float(np.max(reported_scores)) >= REPORTED_REFERENCE_MATCH_THRESHOLD
+        ):
+            reported_best = int(np.argmax(reported_scores))
+            reported_label = int(self.reported_labels[reported_best])
+            predicted_name = str(self.classes[reported_label])
+            competing_reference_scores = reported_scores[
+                self.reported_labels != reported_label
+            ]
+            competing_score = float(
+                np.max(scores[np.arange(len(scores)) != reported_label])
+            )
+            if len(competing_reference_scores):
+                competing_score = max(
+                    competing_score, float(np.max(competing_reference_scores))
+                )
+            margin = float(reported_scores[reported_best] - competing_score)
+        elif int(best) in self.form_focused_class_id_set:
             use_form_focused = True
             if int(best) in self.refinement_class_ids:
                 refinement_scores = np.einsum(
