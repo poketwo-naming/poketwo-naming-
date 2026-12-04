@@ -4,7 +4,6 @@ Pokétwo Naming Bot - Main entry point
 import asyncio
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol, cast
 
 import discord
@@ -189,10 +188,6 @@ async def load_cogs():
 
 async def main():
     """Start the bot"""
-    # Configure a larger thread pool for image recognition to handle concurrent spawns
-    loop = asyncio.get_running_loop()
-    loop.set_default_executor(ThreadPoolExecutor(max_workers=16))
-    
     async with bot:
         await bot.load_extension("bot")
         await bot.start(TOKEN)

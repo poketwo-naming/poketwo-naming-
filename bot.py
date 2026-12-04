@@ -4822,7 +4822,7 @@ class PokéTwoNamingBot(commands.Cog):
             ):
                 return
             if self.is_spawn_message(message):
-                await self.handle_poketwo_spawn(message)
+                asyncio.create_task(self.handle_poketwo_spawn(message))
 
     def naming_enabled_in_server(self, message) -> bool:
         """Return whether spawn recognition is enabled for this server."""
