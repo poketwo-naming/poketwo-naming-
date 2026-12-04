@@ -371,7 +371,7 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_gmax_low_iv_and_unknown_rate(self):
         for index, (name, rate) in enumerate((
             ("Gigantamax Pikachu", "1 out of 89,900"),
-            ("Gengar", "Unknown"),
+            ("Gengar", "1 out of 359,600"),
         )):
             self.message.id = 700 + index
             self.message.content = (

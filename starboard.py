@@ -304,7 +304,7 @@ class StarboardService:
             denominator = GMAX_SPAWN_RATES.get(species.casefold())
             if denominator is not None:
                 chance = f"1 out of {denominator:,}"
-        else:
+        elif kind not in {"gmax", "low", "high"}:
             spawn = self.cog.pokemon_spawn_chances.get(name.casefold())
             if spawn:
                 numerator, separator, denominator = spawn["Chance"].partition("/")
