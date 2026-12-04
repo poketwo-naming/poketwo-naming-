@@ -402,6 +402,10 @@ class StarboardService:
             if settings.get("vivillon"):
                 if catch.gigantamax:
                     kinds.append((settings["vivillon"], "gmax"))
+                    logging.getLogger(__name__).info(
+                        "Starboard: Gigantamax %s caught, posting to vivillon board",
+                        catch.pokemon
+                    )
                 if float(catch.iv_text) < 10:
                     kinds.append((settings["vivillon"], "low"))
                 if float(catch.iv_text) > 90:
