@@ -9,11 +9,10 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Bug fixes and performance improvements**\n"
-    "• Fixed Gigantamax catches not posting to the Vivillon starboard\n"
-    "• Fixed bot lag when multiple servers send spawns simultaneously - "
-    "spawns are now processed in parallel instead of queuing\n"
-    "• All Gigantamax catches (low IV, high IV, or any IV) now post to the Vivillon board"
+    "**Spawn status and performance improvements**\n"
+    "• Spawn recognition downloads now prefer Discord's resized image proxy\n"
+    "• The API status now separates download, inference, send, and total response timings\n"
+    "• Missing timing samples are shown as unavailable instead of zero"
 )
 
 

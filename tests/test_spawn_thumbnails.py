@@ -264,7 +264,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(image_data, self.image_data)
         self.assertEqual(attachment.read.await_count, 2)
 
-    async def test_spawn_image_download_prefers_original_url(self):
+    async def test_spawn_image_download_prefers_resized_proxy_url(self):
         attachment = SimpleNamespace(
             content_type="image/png",
             proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
@@ -282,12 +282,13 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(image_data, self.image_data)
         self.assertEqual(
             self.cog._read_spawn_image_url.await_args.args[0],
-            attachment.url,
+            "https://media.discordapp.net/image.png?ex=123&is=456"
+            "&width=232&height=232&format=webp",
         )
         attachment.read.assert_not_awaited()
         self.cog._read_spawn_image_url.assert_awaited_once()
 
-    async def test_spawn_image_download_uses_proxy_if_original_fails(self):
+    async def test_spawn_image_download_falls_back_to_original_if_proxy_fails(self):
         attachment = SimpleNamespace(
             content_type="image/png",
             proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
@@ -308,11 +309,12 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cog._read_spawn_image_url.await_count, 2)
         self.assertEqual(
             self.cog._read_spawn_image_url.await_args_list[0].args[0],
-            attachment.url,
+            "https://media.discordapp.net/image.png?ex=123&is=456"
+            "&width=232&height=232&format=webp",
         )
-        self.assertIn(
-            "width=232",
+        self.assertEqual(
             self.cog._read_spawn_image_url.await_args_list[1].args[0],
+            attachment.url,
         )
 
     async def test_spawn_image_download_falls_back_to_discord_reader(self):
@@ -338,7 +340,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cog._read_spawn_image_url.await_count, 2)
         log.assert_not_called()
 
-    async def test_spawn_image_download_does_not_fetch_proxy_after_original(self):
+    async def test_spawn_image_download_does_not_fetch_original_after_proxy(self):
         attachment = SimpleNamespace(
             content_type="image/png",
             proxy_url="https://media.discordapp.net/image.png?ex=123&is=456",
@@ -385,7 +387,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
             ["Shaymin", "Venipede"],
         )
 
-    async def test_embed_spawn_uses_proxy_when_original_returns_bad_request(self):
+    async def test_embed_spawn_prefers_resized_proxy_url(self):
         original = "https://cdn.discordapp.com/spawn.jpg?ex=123&"
         proxy = "https://media.discordapp.net/spawn.jpg?ex=123"
         self.message.attachments = []
@@ -395,30 +397,21 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
                 thumbnail=SimpleNamespace(url=None),
             )
         ]
-        error = aiohttp.ClientResponseError(
-            request_info=Mock(), history=(), status=400
-        )
         self.cog.http_session = SimpleNamespace(
-            get=Mock(
-                side_effect=lambda url: self.spawn_http_response(
-                    error=error if url == original else None
-                )
-            )
+            get=Mock(return_value=self.spawn_http_response())
         )
         image_data, _ = await PokéTwoNamingBot._get_spawn_image(
             self.cog, self.message
         )
 
         self.assertEqual(image_data, self.image_data)
-        self.assertEqual(self.cog.http_session.get.call_count, 2)
-        original_url = self.cog.http_session.get.call_args_list[0].args[0]
-        requested_url = self.cog.http_session.get.call_args_list[1].args[0]
-        self.assertEqual(original_url, original)
+        self.assertEqual(self.cog.http_session.get.call_count, 1)
+        requested_url = self.cog.http_session.get.call_args.args[0]
         self.assertTrue(requested_url.startswith(proxy.split("?")[0]))
         self.assertIn("width=232", requested_url)
         self.assertNotEqual(requested_url, original)
 
-    async def test_embed_spawn_falls_back_to_proxy_after_original_fails(self):
+    async def test_embed_spawn_falls_back_to_original_after_proxy_fails(self):
         self.message.attachments = []
         self.message.embeds = [
             SimpleNamespace(
@@ -446,11 +439,11 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cog.http_session.get.call_count, 2)
         self.assertEqual(
             self.cog.http_session.get.call_args_list[0].args[0],
-            "https://cdn.example/spawn.jpg",
+            "https://media.example/spawn.jpg?width=232&height=232&format=webp",
         )
-        self.assertIn(
-            "width=232",
+        self.assertEqual(
             self.cog.http_session.get.call_args_list[1].args[0],
+            "https://cdn.example/spawn.jpg",
         )
 
     async def test_embed_spawn_attempts_each_media_route_only_once(self):
@@ -606,33 +599,64 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(sha256(b"0").digest(), self.cog.spawn_prediction_cache)
         self.assertNotIn(sha256(b"1").digest(), self.cog.spawn_prediction_cache)
 
-    async def test_api_shows_download_and_send_times(self):
+    async def test_api_groups_pipeline_timings_and_formats_slow_stages(self):
         self.cog.bot = SimpleNamespace(
             user=None,
             guilds=[SimpleNamespace(name="Private Server")],
         )
-        self.cog.store_times = deque(maxlen=100)
-        self.cog.json_load_seconds = 0.0
-        self.cog.model_load_seconds = 0.0
         self.cog.active_incense_count = Mock(return_value=0)
-        self.cog.image_download_times.extend([0.1, 0.2])
-        self.cog.message_send_times.extend([0.3, 0.4])
+        self.cog.spawn_response_times.extend([20.976, 27.01])
+        self.cog.inference_times.extend([0.042, 0.562])
+        self.cog.image_download_times.extend([11.501, 15.084])
+        self.cog.message_send_times.extend([7.391, 10.416])
         ctx = SimpleNamespace(send=AsyncMock())
 
         await PokéTwoNamingBot.api_status.callback(self.cog, ctx)
 
-        fields = {field.name: field.value for field in ctx.send.await_args.kwargs["embed"].fields}
-        self.assertEqual(fields["Download Avg"], "150 ms")
-        self.assertEqual(fields["Download Latest"], "200 ms")
-        self.assertEqual(fields["Send Avg"], "350 ms")
-        self.assertEqual(fields["Send Latest"], "400 ms")
+        embed = ctx.send.await_args.kwargs["embed"]
+        fields = {field.name: field.value for field in embed.fields}
+        self.assertEqual(
+            fields["Image download"],
+            "Average: 13.29 s\nLatest: 15.08 s",
+        )
+        self.assertEqual(
+            fields["Discord send"],
+            "Average: 8.90 s\nLatest: 10.42 s",
+        )
+        self.assertEqual(
+            fields["End-to-end response"],
+            "Average: 23.99 s\nLatest: 27.01 s\n"
+            "Fastest: 20.98 s\nSlowest: 27.01 s",
+        )
+        self.assertTrue(all(not field.inline for field in embed.fields))
+        self.assertIn("Pokémon recognized:", embed.description)
         self.assertNotIn(
             "Servers",
-            ctx.send.await_args.kwargs["embed"].footer.text,
+            embed.footer.text,
         )
         self.assertNotIn(
             "Private Server",
-            ctx.send.await_args.kwargs["embed"].footer.text,
+            embed.footer.text,
+        )
+
+    async def test_api_marks_unavailable_timing_samples(self):
+        self.cog.bot = SimpleNamespace(user=None)
+        self.cog.active_incense_count = Mock(return_value=0)
+        self.cog.spawn_response_times.clear()
+        self.cog.inference_times.clear()
+        self.cog.image_download_times.clear()
+        self.cog.message_send_times.clear()
+        ctx = SimpleNamespace(send=AsyncMock())
+
+        await PokéTwoNamingBot.api_status.callback(self.cog, ctx)
+
+        fields = {
+            field.name: field.value
+            for field in ctx.send.await_args.kwargs["embed"].fields
+        }
+        self.assertEqual(
+            fields["End-to-end response"],
+            "Average: N/A\nLatest: N/A\nFastest: N/A\nSlowest: N/A",
         )
 
     async def test_apislow_reports_breakdown_of_slowest_recent_response(self):

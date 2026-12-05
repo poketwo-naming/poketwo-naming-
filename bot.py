@@ -5192,10 +5192,10 @@ class PokéTwoNamingBot(commands.Cog):
                     self, "http_session", None
                 ) is not None:
                     image_urls = []
+                    image_urls.append(optimized_url)
                     original_url = getattr(attachment, "url", None)
                     if original_url:
                         image_urls.append(original_url)
-                    image_urls.append(optimized_url)
                     image_data = await self._read_first_spawn_image(
                         image_urls,
                         report_failure=False,
@@ -5253,10 +5253,10 @@ class PokéTwoNamingBot(commands.Cog):
         for embed in getattr(message, "embeds", []):
             for image in (embed.image, embed.thumbnail):
                 if image and image.url == image_url:
-                    image_urls.append(image_url)
                     proxy_url = self.optimized_spawn_image_url(image)
                     if proxy_url:
                         image_urls.append(proxy_url)
+                    image_urls.append(image_url)
                     break
             else:
                 continue
@@ -7864,7 +7864,7 @@ class PokéTwoNamingBot(commands.Cog):
         """Display live recognition, latency, and model performance."""
         def timing(values, mode="avg"):
             if not values:
-                return 0.0
+                return None
             if mode == "latest":
                 return values[-1]
             if mode == "fastest":
@@ -7872,6 +7872,13 @@ class PokéTwoNamingBot(commands.Cog):
             if mode == "slowest":
                 return max(values)
             return sum(values) / len(values)
+
+        def duration(seconds):
+            if seconds is None:
+                return "N/A"
+            if seconds >= 1:
+                return f"{seconds:.2f} s"
+            return f"{seconds * 1000:.0f} ms"
 
         embed = discord.Embed(
             title="API Status",
@@ -7883,94 +7890,46 @@ class PokéTwoNamingBot(commands.Cog):
                 icon_url=self.bot.user.display_avatar.url,
             )
 
-        fields = [
-            (
-                "Activity",
-                (
-                    "🟢 Waiting for spawns"
-                    if not self.spawn_response_times
-                    else (
-                        "🟢 Very High Activity"
-                        if timing(self.spawn_response_times) < 0.2
-                        else "🟡 Active"
-                    )
-                ),
+        embed.description = (
+            f"**Pokémon recognized:** {self.recognized_spawn_count:,}\n"
+            f"**Active incense:** {self.active_incense_count():,}"
+        )
+        embed.add_field(
+            name="Image download",
+            value=(
+                f"Average: {duration(timing(self.image_download_times))}\n"
+                f"Latest: {duration(timing(self.image_download_times, 'latest'))}"
             ),
-            (
-                "Active Incense",
-                str(self.active_incense_count()),
+            inline=False,
+        )
+        embed.add_field(
+            name="Inference",
+            value=(
+                f"Average: {duration(timing(self.inference_times))}\n"
+                f"Latest: {duration(timing(self.inference_times, 'latest'))}\n"
+                f"Fastest: {duration(timing(self.inference_times, 'fastest'))}\n"
+                f"Slowest: {duration(timing(self.inference_times, 'slowest'))}"
             ),
-            (
-                "Store (latest)",
-                f"{timing(self.store_times, 'latest') * 1000:.0f} ms",
+            inline=False,
+        )
+        embed.add_field(
+            name="Discord send",
+            value=(
+                f"Average: {duration(timing(self.message_send_times))}\n"
+                f"Latest: {duration(timing(self.message_send_times, 'latest'))}"
             ),
-            (
-                "Store (avg)",
-                f"{timing(self.store_times) * 1000:.0f} ms",
+            inline=False,
+        )
+        embed.add_field(
+            name="End-to-end response",
+            value=(
+                f"Average: {duration(timing(self.spawn_response_times))}\n"
+                f"Latest: {duration(timing(self.spawn_response_times, 'latest'))}\n"
+                f"Fastest: {duration(timing(self.spawn_response_times, 'fastest'))}\n"
+                f"Slowest: {duration(timing(self.spawn_response_times, 'slowest'))}"
             ),
-            (
-                "JSON load",
-                f"{self.json_load_seconds * 1000:.0f} ms",
-            ),
-            (
-                "CSV load",
-                f"{self.model_load_seconds * 1000:.0f} ms",
-            ),
-            (
-                "Inference Fastest",
-                f"{timing(self.inference_times, 'fastest') * 1000:.0f} ms",
-            ),
-            (
-                "Inference Slowest",
-                f"{timing(self.inference_times, 'slowest') * 1000:.0f} ms",
-            ),
-            (
-                "Inference Avg",
-                f"{timing(self.inference_times) * 1000:.0f} ms",
-            ),
-            (
-                "Inference Latest",
-                f"{timing(self.inference_times, 'latest') * 1000:.0f} ms",
-            ),
-            (
-                "Download Avg",
-                f"{timing(self.image_download_times) * 1000:.0f} ms",
-            ),
-            (
-                "Download Latest",
-                f"{timing(self.image_download_times, 'latest') * 1000:.0f} ms",
-            ),
-            (
-                "Send Avg",
-                f"{timing(self.message_send_times) * 1000:.0f} ms",
-            ),
-            (
-                "Send Latest",
-                f"{timing(self.message_send_times, 'latest') * 1000:.0f} ms",
-            ),
-            (
-                "Response Fastest",
-                f"{timing(self.spawn_response_times, 'fastest') * 1000:.0f} ms",
-            ),
-            (
-                "Response Slowest",
-                f"{timing(self.spawn_response_times, 'slowest') * 1000:.0f} ms",
-            ),
-            (
-                "Response Avg",
-                f"{timing(self.spawn_response_times) * 1000:.2f} ms",
-            ),
-            (
-                "Response Latest",
-                f"{timing(self.spawn_response_times, 'latest') * 1000:.0f} ms",
-            ),
-            (
-                "Pokémons Named",
-                str(self.recognized_spawn_count),
-            ),
-        ]
-        for name, value in fields:
-            embed.add_field(name=name, value=value, inline=True)
+            inline=False,
+        )
         embed.set_footer(
             text=(
                 f"Model: {MODEL_READ_VERSION} | ONNX fp32 "
