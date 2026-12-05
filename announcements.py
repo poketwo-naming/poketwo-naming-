@@ -9,11 +9,11 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Spawn recognition update**\n"
-    "• Improved recognition for the reported Venipede and Scyther spawn images, "
-    "including resized versions.\n"
-    "• Fixed stale predictions when a spawn image URL is reused. Each spawn image "
-    "is downloaded before matching, and identical images can still reuse predictions."
+    "**Bug fixes and performance improvements**\n"
+    "• Fixed Gigantamax catches not posting to the Vivillon starboard\n"
+    "• Fixed bot lag when multiple servers send spawns simultaneously - "
+    "spawns are now processed in parallel instead of queuing\n"
+    "• All Gigantamax catches (low IV, high IV, or any IV) now post to the Vivillon board"
 )
 
 
