@@ -4674,7 +4674,7 @@ class PokéTwoNamingBot(commands.Cog):
             )
             recent.append(now)
             recent_count = sum(now - spawned < 90 for spawned in recent)
-            if channel_id in self.active_incenses or recent_count >= 3:
+            if recent_count >= 3:
                 self.active_incenses[channel_id] = (
                     now + INCENSE_INACTIVITY_SECONDS
                 )

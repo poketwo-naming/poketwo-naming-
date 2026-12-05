@@ -294,3 +294,26 @@ class IncensePauseTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IncenseCountTests(unittest.TestCase):
+    def test_single_spawn_does_not_renew_ended_incense(self):
+        from collections import deque
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from bot import PokéTwoNamingBot
+
+        cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
+        cog.bot_state = {"active_incenses": {}}
+        cog.active_incenses = {5: 0.0}
+        cog.recent_spawn_times = {}
+        cog.last_incense_save = 0.0
+        cog.save_bot_state = Mock()
+        cog.naming_enabled_in_server = Mock(return_value=True)
+        cog.is_spawn_message = Mock(return_value=True)
+        message = SimpleNamespace(
+            channel=SimpleNamespace(id=5), content="", embeds=[]
+        )
+        cog.track_incense(message)
+        self.assertEqual(cog.active_incenses, {5: 0.0})

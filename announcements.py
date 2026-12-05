@@ -9,10 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Naming speed diagnostics**\n"
-    "• Added console warnings for event-loop stalls and for any spawn taking over 1 second, "
-    "showing download, inference and send time\n"
-    "• This pinpoints what is slowing naming; v!api is unchanged"
+    "**Active Incense count fix**\n"
+    "• A channel is no longer kept as an active incense by a single spawn after its incense ended\n"
+    "• It now needs several spawns in 90 seconds, so the v!api count is closer to real incenses"
 )
 
 
