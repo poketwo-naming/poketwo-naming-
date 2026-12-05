@@ -61,6 +61,7 @@ INCENSE_PURCHASE_PAUSE_WINDOW_SECONDS = 10 * 60 * 60
 TRAINING_ROOT = "pokemon_images/training_data"
 TRAINING_COLLECTION_FILE = "pokemon_images/new_training_images.json"
 SPAWN_DOWNLOAD_SIZE = 232
+SPAWN_DOWNLOAD_FALLBACK_DELAY_SECONDS = 0.2
 MODEL_READ_VERSION = "V2.0.0"
 TRAINING_REVIEWER_USER_IDS = {217819108329259008}
 BOT_STATE_FILE = os.getenv("BOT_STATE_FILE", "bot_state.json")
@@ -3628,7 +3629,9 @@ class PokéTwoNamingBot(commands.Cog):
                 message_id=int(message_id),
             )
         connector = aiohttp.TCPConnector(
-            limit=300,
+            # Allow both download routes to run during a burst of 320 spawns,
+            # with room for other requests using this session.
+            limit=768,
             ttl_dns_cache=300,
             keepalive_timeout=60,
         )
@@ -5192,10 +5195,10 @@ class PokéTwoNamingBot(commands.Cog):
                     self, "http_session", None
                 ) is not None:
                     image_urls = []
-                    image_urls.append(optimized_url)
                     original_url = getattr(attachment, "url", None)
                     if original_url:
                         image_urls.append(original_url)
+                    image_urls.append(optimized_url)
                     image_data = await self._read_first_spawn_image(
                         image_urls,
                         report_failure=False,
@@ -5253,10 +5256,10 @@ class PokéTwoNamingBot(commands.Cog):
         for embed in getattr(message, "embeds", []):
             for image in (embed.image, embed.thumbnail):
                 if image and image.url == image_url:
+                    image_urls.append(image_url)
                     proxy_url = self.optimized_spawn_image_url(image)
                     if proxy_url:
                         image_urls.append(proxy_url)
-                    image_urls.append(image_url)
                     break
             else:
                 continue
@@ -5299,17 +5302,58 @@ class PokéTwoNamingBot(commands.Cog):
         *,
         report_failure: bool = True,
     ) -> bytes | None:
-        """Try each image route once in the supplied order."""
+        """Prefer the first route, starting alternatives if it stalls or fails."""
+        urls = list(dict.fromkeys(image_urls))
+        if not urls:
+            return None
+
         errors = []
-        for image_url in dict.fromkeys(image_urls):
-            try:
-                return await self._read_spawn_image_url(image_url)
-            except (aiohttp.ClientError, TimeoutError) as error:
-                errors.append(error)
+        tasks = {
+            asyncio.create_task(self._read_spawn_image_url(urls[0])): urls[0]
+        }
+        try:
+            done, pending = await asyncio.wait(
+                tasks,
+                timeout=SPAWN_DOWNLOAD_FALLBACK_DELAY_SECONDS if len(urls) > 1 else None,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in done:
+                try:
+                    return task.result()
+                except (aiohttp.ClientError, TimeoutError) as error:
+                    errors.append((tasks[task], error))
+
+            for url in urls[1:]:
+                task = asyncio.create_task(self._read_spawn_image_url(url))
+                tasks[task] = url
+                pending.add(task)
+
+            while pending:
+                done, pending = await asyncio.wait(
+                    pending, return_when=asyncio.FIRST_COMPLETED
+                )
+                image_data = None
+                for task in done:
+                    try:
+                        image_data = task.result()
+                    except (aiohttp.ClientError, TimeoutError) as error:
+                        errors.append((tasks[task], error))
+                if image_data is not None:
+                    return image_data
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
         if errors and report_failure:
+            failures = ", ".join(
+                f"{urlsplit(url).hostname or 'unknown host'}: {type(error).__name__}"
+                for url, error in errors
+            )
             print(
                 "Could not download Pokétwo spawn image from Discord's "
-                f"media URLs: {errors[-1]}"
+                f"media URLs ({failures})"
             )
         return None
 
@@ -7864,7 +7908,7 @@ class PokéTwoNamingBot(commands.Cog):
         """Display live recognition, latency, and model performance."""
         def timing(values, mode="avg"):
             if not values:
-                return None
+                return 0.0
             if mode == "latest":
                 return values[-1]
             if mode == "fastest":
@@ -7872,13 +7916,6 @@ class PokéTwoNamingBot(commands.Cog):
             if mode == "slowest":
                 return max(values)
             return sum(values) / len(values)
-
-        def duration(seconds):
-            if seconds is None:
-                return "N/A"
-            if seconds >= 1:
-                return f"{seconds:.2f} s"
-            return f"{seconds * 1000:.0f} ms"
 
         embed = discord.Embed(
             title="API Status",
@@ -7890,46 +7927,94 @@ class PokéTwoNamingBot(commands.Cog):
                 icon_url=self.bot.user.display_avatar.url,
             )
 
-        embed.description = (
-            f"**Pokémon recognized:** {self.recognized_spawn_count:,}\n"
-            f"**Active incense:** {self.active_incense_count():,}"
-        )
-        embed.add_field(
-            name="Image download",
-            value=(
-                f"Average: {duration(timing(self.image_download_times))}\n"
-                f"Latest: {duration(timing(self.image_download_times, 'latest'))}"
+        fields = [
+            (
+                "Activity",
+                (
+                    "🟢 Waiting for spawns"
+                    if not self.spawn_response_times
+                    else (
+                        "🟢 Very High Activity"
+                        if timing(self.spawn_response_times) < 0.2
+                        else "🟡 Active"
+                    )
+                ),
             ),
-            inline=False,
-        )
-        embed.add_field(
-            name="Inference",
-            value=(
-                f"Average: {duration(timing(self.inference_times))}\n"
-                f"Latest: {duration(timing(self.inference_times, 'latest'))}\n"
-                f"Fastest: {duration(timing(self.inference_times, 'fastest'))}\n"
-                f"Slowest: {duration(timing(self.inference_times, 'slowest'))}"
+            (
+                "Active Incense",
+                str(self.active_incense_count()),
             ),
-            inline=False,
-        )
-        embed.add_field(
-            name="Discord send",
-            value=(
-                f"Average: {duration(timing(self.message_send_times))}\n"
-                f"Latest: {duration(timing(self.message_send_times, 'latest'))}"
+            (
+                "Store (latest)",
+                f"{timing(self.store_times, 'latest') * 1000:.0f} ms",
             ),
-            inline=False,
-        )
-        embed.add_field(
-            name="End-to-end response",
-            value=(
-                f"Average: {duration(timing(self.spawn_response_times))}\n"
-                f"Latest: {duration(timing(self.spawn_response_times, 'latest'))}\n"
-                f"Fastest: {duration(timing(self.spawn_response_times, 'fastest'))}\n"
-                f"Slowest: {duration(timing(self.spawn_response_times, 'slowest'))}"
+            (
+                "Store (avg)",
+                f"{timing(self.store_times) * 1000:.0f} ms",
             ),
-            inline=False,
-        )
+            (
+                "JSON load",
+                f"{self.json_load_seconds * 1000:.0f} ms",
+            ),
+            (
+                "CSV load",
+                f"{self.model_load_seconds * 1000:.0f} ms",
+            ),
+            (
+                "Inference Fastest",
+                f"{timing(self.inference_times, 'fastest') * 1000:.0f} ms",
+            ),
+            (
+                "Inference Slowest",
+                f"{timing(self.inference_times, 'slowest') * 1000:.0f} ms",
+            ),
+            (
+                "Inference Avg",
+                f"{timing(self.inference_times) * 1000:.0f} ms",
+            ),
+            (
+                "Inference Latest",
+                f"{timing(self.inference_times, 'latest') * 1000:.0f} ms",
+            ),
+            (
+                "Download Avg",
+                f"{timing(self.image_download_times) * 1000:.0f} ms",
+            ),
+            (
+                "Download Latest",
+                f"{timing(self.image_download_times, 'latest') * 1000:.0f} ms",
+            ),
+            (
+                "Send Avg",
+                f"{timing(self.message_send_times) * 1000:.0f} ms",
+            ),
+            (
+                "Send Latest",
+                f"{timing(self.message_send_times, 'latest') * 1000:.0f} ms",
+            ),
+            (
+                "Response Fastest",
+                f"{timing(self.spawn_response_times, 'fastest') * 1000:.0f} ms",
+            ),
+            (
+                "Response Slowest",
+                f"{timing(self.spawn_response_times, 'slowest') * 1000:.0f} ms",
+            ),
+            (
+                "Response Avg",
+                f"{timing(self.spawn_response_times) * 1000:.2f} ms",
+            ),
+            (
+                "Response Latest",
+                f"{timing(self.spawn_response_times, 'latest') * 1000:.0f} ms",
+            ),
+            (
+                "Pokémons Named",
+                str(self.recognized_spawn_count),
+            ),
+        ]
+        for name, value in fields:
+            embed.add_field(name=name, value=value, inline=True)
         embed.set_footer(
             text=(
                 f"Model: {MODEL_READ_VERSION} | ONNX fp32 "

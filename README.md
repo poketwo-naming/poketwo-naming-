@@ -11,9 +11,10 @@ A Discord bot designed to help Pokétwo players manage and name their Pokémon c
 - **Catch Starboards** - Post rare/regional and partner Eevee/Pikachu, shiny, and Gigantamax or extreme-IV catches
 - **Bot Status** - Check if the bot is online
 
-Spawn recognition uses the original image URL when available, with Discord's
-resized media proxy as a fallback. Prediction previews are included in the
-initial response rather than added with a follow-up message edit. Predictions
+Spawn recognition prefers the original image URL, starting Discord's resized
+media proxy after 0.2 seconds if the original stalls, or immediately if it
+fails. Prediction previews are included in the initial response rather than
+added with a follow-up message edit. Predictions
 are cached only for identical image contents, not by image URL.
 Reported Venipede and Scyther images are also used as close-match references
 for their resized spawn images.
@@ -363,8 +364,8 @@ host and network.
 the slowest of the latest 100 completed recognitions since restart. Other time
 includes scheduling, response preparation, and any MissingNo pause and alert.
 The timing starts when spawn handling begins, after message tracking. Spawn
-attachments are fetched from Discord's resized media URL first, with one
-original-URL fallback.
+images prefer the original URL; the resized media proxy starts after 0.2 seconds
+if needed, and the first successful download is used.
 
 The bot uses the Pokémon-named folders in `pokemon_images/training_data` to build
 the recognition model. Rebuild it after changing the training images:
