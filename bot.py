@@ -62,6 +62,9 @@ TRAINING_ROOT = "pokemon_images/training_data"
 TRAINING_COLLECTION_FILE = "pokemon_images/new_training_images.json"
 SPAWN_DOWNLOAD_SIZE = 232
 SPAWN_DOWNLOAD_FALLBACK_DELAY_SECONDS = 0.2
+LOOP_LAG_INTERVAL_SECONDS = 0.5
+LOOP_LAG_WARNING_SECONDS = 0.25
+SLOW_SPAWN_LOG_SECONDS = 1.0
 MODEL_READ_VERSION = "V2.0.0"
 TRAINING_REVIEWER_USER_IDS = {217819108329259008}
 BOT_STATE_FILE = os.getenv("BOT_STATE_FILE", "bot_state.json")
@@ -2811,6 +2814,7 @@ class PokéTwoNamingBot(commands.Cog):
         self.model_load_seconds = perf_counter() - model_started
         self.json_load_seconds = 0.0
         self.http_session = None
+        self.loop_lag_task = None
         self.custom_sprite_files = self.load_sprite_files("pokemon_sprites")
         self.christmas_sprite_files = self.load_sprite_files("Christmas_Sprites")
         self.spawn_response_times = deque(maxlen=100)
@@ -3643,6 +3647,16 @@ class PokéTwoNamingBot(commands.Cog):
                 sock_read=10,
             ),
         )
+        self.loop_lag_task = asyncio.create_task(self.monitor_loop_lag())
+
+    async def monitor_loop_lag(self):
+        """Warn when the event loop is blocked long enough to delay naming."""
+        while True:
+            expected = perf_counter() + LOOP_LAG_INTERVAL_SECONDS
+            await asyncio.sleep(LOOP_LAG_INTERVAL_SECONDS)
+            lag = perf_counter() - expected
+            if lag >= LOOP_LAG_WARNING_SECONDS:
+                print(f"Event loop lag: {lag * 1000:.0f} ms")
 
     async def cog_unload(self):
         """Close shared resources."""
@@ -3650,6 +3664,9 @@ class PokéTwoNamingBot(commands.Cog):
         if refresh_task is not None and not refresh_task.done():
             refresh_task.cancel()
             await asyncio.gather(refresh_task, return_exceptions=True)
+        if self.loop_lag_task is not None:
+            self.loop_lag_task.cancel()
+            await asyncio.gather(self.loop_lag_task, return_exceptions=True)
         if self.http_session is not None:
             await self.http_session.close()
 
@@ -5134,6 +5151,13 @@ class PokéTwoNamingBot(commands.Cog):
                 f"{pause_note} Use `v!resume` to resume."
             )
         total_seconds = perf_counter() - started
+        if total_seconds >= SLOW_SPAWN_LOG_SECONDS:
+            print(
+                f"Slow spawn: total {total_seconds * 1000:.0f} ms "
+                f"(download {download_seconds * 1000:.0f}, "
+                f"inference {inference_seconds * 1000:.0f}, "
+                f"send {send_seconds * 1000:.0f})"
+            )
         self.spawn_response_times.append(total_seconds)
         self.inference_times.append(inference_seconds)
         self.image_download_times.append(download_seconds)

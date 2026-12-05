@@ -9,12 +9,10 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Spawn download and API updates**\n"
-    "• Restored original images as the preferred source for recognition\n"
-    "• If the original download stalls, the Discord media proxy starts after 0.2 seconds "
-    "instead of waiting for a long timeout\n"
-    "• Increased the shared download connection capacity for bursts\n"
-    "• Restored the previous v!api layout"
+    "**Naming speed diagnostics**\n"
+    "• Added console warnings for event-loop stalls and for any spawn taking over 1 second, "
+    "showing download, inference and send time\n"
+    "• This pinpoints what is slowing naming; v!api is unchanged"
 )
 
 
