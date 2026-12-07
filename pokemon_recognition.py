@@ -15,6 +15,7 @@ MEAN = np.asarray([0.485, 0.456, 0.406], dtype=np.float32)[:, None, None]
 STD = np.asarray([0.229, 0.224, 0.225], dtype=np.float32)[:, None, None]
 REFINEMENT_MATCH_THRESHOLD = 0.96
 REPORTED_REFERENCE_MATCH_THRESHOLD = 0.98
+REPORTED_PIXEL_MATCH_THRESHOLD = 4.0
 FORM_FOCUSED_REFINEMENT_MATCH_THRESHOLD = 0.94
 MOUSE_REFINEMENT_MATCH_THRESHOLD = 0.90
 MOUSE_REFINEMENT_CLASSES = ("Tandemaus", "Maushold", "Family of Three Maushold")
@@ -284,6 +285,16 @@ class PokemonImageRecognizer:
                 if "reported_labels" in refinements.files
                 else np.empty(0, dtype=np.int64)
             )
+            self.reported_pixels = (
+                refinements["reported_pixels"].astype(np.int16)
+                if "reported_pixels" in refinements.files
+                else np.empty((0, 40, 64, 3), dtype=np.int16)
+            )
+            self.reported_pixel_labels = (
+                refinements["reported_pixel_labels"].astype(np.int64)
+                if "reported_pixel_labels" in refinements.files
+                else np.empty(0, dtype=np.int64)
+            )
             self.focused_centroids = (
                 refinements["focused_centroids"].astype(np.float32)
                 if "focused_centroids" in refinements.files
@@ -481,4 +492,22 @@ class PokemonImageRecognizer:
         confidence = float(100 / (1 + np.exp(-np.clip(logit, -30, 30))))
         if color_override:
             confidence = min(confidence, 50.0)
+        if (
+            len(self.reported_pixel_labels)
+            and abs(image.width / image.height - 1.6) < 0.03
+        ):
+            pixels = np.asarray(image.resize((64, 40)), dtype=np.int16)
+            differences = np.abs(self.reported_pixels - pixels)
+            overall = differences.mean(axis=(1, 2, 3))
+            center = differences[:, 5:35, 16:48].mean(axis=(1, 2, 3))
+            matches = np.flatnonzero(
+                (overall < REPORTED_PIXEL_MATCH_THRESHOLD)
+                & (center < REPORTED_PIXEL_MATCH_THRESHOLD)
+            )
+            if len(matches):
+                match = int(matches[np.argmin(overall[matches])])
+                matched_name = str(self.classes[self.reported_pixel_labels[match]])
+                if matched_name != predicted_name:
+                    predicted_name = matched_name
+                    confidence = min(confidence, 50.0)
         return predicted_name, confidence, perf_counter() - started

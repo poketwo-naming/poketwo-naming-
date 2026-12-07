@@ -29,7 +29,10 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 REPORTED_IMAGES = (
     ("venipede.png", "Venipede"),
     ("scyther.png", "Scyther"),
+    ("reported-smearguru.png", "Smearguru"),
+    ("reported-venipede.png", "Venipede"),
 )
+REPORTED_PIXEL_IMAGES = ("reported-smearguru.png", "reported-venipede.png")
 DEFAULT_CLASSES = [
     "Alolan Geodude",
     "Alolan Meowth",
@@ -235,6 +238,16 @@ def main():
         raise ValueError("Mouse refinement requires images for every mouse class")
 
     reported_embeddings, reported_labels = build_reported_references(recognizer)
+    reported_pixels = []
+    reported_pixel_labels = []
+    source = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "spawns"
+    for filename, name in REPORTED_IMAGES:
+        if filename in REPORTED_PIXEL_IMAGES:
+            with Image.open(source / filename) as image:
+                reported_pixels.append(
+                    np.asarray(image.convert("RGB").resize((64, 40)))
+                )
+            reported_pixel_labels.append(class_ids[name])
     np.savez_compressed(
         args.output,
         embeddings=np.stack(embeddings),
@@ -242,6 +255,8 @@ def main():
         classes=recognizer.classes,
         reported_embeddings=reported_embeddings,
         reported_labels=reported_labels,
+        reported_pixels=np.stack(reported_pixels),
+        reported_pixel_labels=np.asarray(reported_pixel_labels, dtype=np.int64),
         focused_centroids=focused_centroids,
         focused_class_ids=focused_class_ids,
         form_focused_centroids=form_focused_centroids,

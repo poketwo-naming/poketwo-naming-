@@ -9,9 +9,9 @@ ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Active Incense count fix**\n"
-    "• A channel is no longer kept as an active incense by a single spawn after its incense ended\n"
-    "• It now needs several spawns in 90 seconds, so the v!api count is closer to real incenses"
+    "**Spawn recognition update**\n"
+    "• Improved recognition of the reported Smearguru and Venipede spawns, "
+    "including resized and compressed images"
 )
 
 

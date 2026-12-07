@@ -1,5 +1,6 @@
 import math
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -25,6 +26,8 @@ class PokemonRecognitionTests(unittest.TestCase):
         self.recognizer.refinement_labels = np.array([], dtype=np.int64)
         self.recognizer.reported_embeddings = np.empty((0, 2), dtype=np.float32)
         self.recognizer.reported_labels = np.array([], dtype=np.int64)
+        self.recognizer.reported_pixels = np.empty((0, 40, 64, 3), dtype=np.int16)
+        self.recognizer.reported_pixel_labels = np.array([], dtype=np.int64)
         self.recognizer.mouse_labels = np.array([], dtype=np.int64)
         self.recognizer.focused_class_id_set = set()
         self.recognizer.form_focused_class_id_set = set()
@@ -54,6 +57,25 @@ class PokemonRecognitionTests(unittest.TestCase):
         )
         self.recognizer.reported_labels = np.array([1])
         self.assert_prediction("First", 0.1)
+
+    def test_pixel_reference_requires_matching_center(self):
+        image = Image.new("RGB", (320, 200), "white")
+        reference = np.full((40, 64, 3), 255, dtype=np.int16)
+        reference[5:35, 16:48] = 245
+        self.recognizer.reported_pixels = np.array([reference])
+        self.recognizer.reported_pixel_labels = np.array([1])
+        self.assertEqual(self.recognizer.recognize(image)[0], "First")
+
+    def test_pixel_reference_caps_confidence_when_correcting_prediction(self):
+        image = Image.new("RGB", (320, 200), "white")
+        self.recognizer.reported_pixels = np.full(
+            (1, 40, 64, 3), 255, dtype=np.int16
+        )
+        self.recognizer.reported_pixel_labels = np.array([1])
+        self.recognizer.calibration_intercept = 10.0
+        name, confidence, _ = self.recognizer.recognize(image)
+        self.assertEqual(name, "Second")
+        self.assertEqual(confidence, 50.0)
 
     def test_refinement_prediction_and_confidence(self):
         self.recognizer.refinement_class_ids = {0}
@@ -275,6 +297,28 @@ class PokemonRecognitionTests(unittest.TestCase):
 
 
 class SpawnImageRecognitionTests(unittest.TestCase):
+    def test_reported_smearguru_and_venipede_proxy_images(self):
+        source = Path(__file__).parent / "fixtures" / "spawns"
+        recognizer = PokemonImageRecognizer()
+        for filename, expected in (
+            ("reported-smearguru.png", "Smearguru"),
+            ("reported-venipede.png", "Venipede"),
+        ):
+            with self.subTest(pokemon=expected), Image.open(source / filename) as image:
+                for width in (232, 320, 384):
+                    resized = image.resize(
+                        (width, round(width * image.height / image.width))
+                    )
+                    for quality in (70, 80, 90):
+                        with self.subTest(width=width, quality=quality):
+                            buffer = BytesIO()
+                            resized.save(buffer, format="WEBP", quality=quality)
+                            buffer.seek(0)
+                            with Image.open(buffer) as proxy:
+                                self.assertEqual(
+                                    recognizer.recognize(proxy)[0], expected
+                                )
+
     def test_mouse_spawn_images_without_their_own_reference(self):
         root = Path("pokemon_images/training_data")
         names = ("Tandemaus", "Maushold", "Family of Three Maushold")
