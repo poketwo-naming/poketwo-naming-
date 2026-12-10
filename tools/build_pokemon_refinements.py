@@ -31,8 +31,17 @@ REPORTED_IMAGES = (
     ("scyther.png", "Scyther"),
     ("reported-smearguru.png", "Smearguru"),
     ("reported-venipede.png", "Venipede"),
+    ("reported-salandit.png", "Salandit"),
+    ("reported-trevenant.png", "Trevenant"),
+    ("reported-kubfu.png", "Kubfu"),
 )
-REPORTED_PIXEL_IMAGES = ("reported-smearguru.png", "reported-venipede.png")
+REPORTED_PIXEL_IMAGES = (
+    "reported-smearguru.png",
+    "reported-venipede.png",
+    "reported-salandit.png",
+    "reported-trevenant.png",
+    "reported-kubfu.png",
+)
 DEFAULT_CLASSES = [
     "Alolan Geodude",
     "Alolan Meowth",

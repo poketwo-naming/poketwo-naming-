@@ -10,8 +10,8 @@ PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
     "**Spawn recognition update**\n"
-    "• Improved recognition of the reported Smearguru and Venipede spawns, "
-    "including resized and compressed images"
+    "• Added exact recognition references for Salandit, Trevenant, and Kubfu "
+    "spawns, including resized and compressed versions"
 )
 
 

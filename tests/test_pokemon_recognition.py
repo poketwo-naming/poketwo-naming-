@@ -303,6 +303,9 @@ class SpawnImageRecognitionTests(unittest.TestCase):
         for filename, expected in (
             ("reported-smearguru.png", "Smearguru"),
             ("reported-venipede.png", "Venipede"),
+            ("reported-salandit.png", "Salandit"),
+            ("reported-trevenant.png", "Trevenant"),
+            ("reported-kubfu.png", "Kubfu"),
         ):
             with self.subTest(pokemon=expected), Image.open(source / filename) as image:
                 for width in (232, 320, 384):

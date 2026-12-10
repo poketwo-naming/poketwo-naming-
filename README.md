@@ -402,8 +402,8 @@ For Finizen and Palafin, recognition also checks the small pink/red mark to
 distinguish their otherwise similar images.
 For Psychic and Poison Silvally predictions, recognition checks their pink and
 purple markings when the colors are clear; otherwise it keeps the model's guess.
-Reported Smearguru and Venipede images also have reference matches for resized
-and compressed versions.
+Reported Smearguru, Venipede, Salandit, Trevenant, and Kubfu images also have
+reference matches for resized and compressed versions.
 
 Commit `pokemon_image_refinements.npz` afterwards.
 
