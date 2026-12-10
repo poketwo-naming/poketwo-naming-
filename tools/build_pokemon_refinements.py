@@ -34,6 +34,7 @@ REPORTED_IMAGES = (
     ("reported-salandit.png", "Salandit"),
     ("reported-trevenant.png", "Trevenant"),
     ("reported-kubfu.png", "Kubfu"),
+    ("reported-luxray.png", "Luxray"),
 )
 REPORTED_PIXEL_IMAGES = (
     "reported-smearguru.png",
@@ -41,6 +42,7 @@ REPORTED_PIXEL_IMAGES = (
     "reported-salandit.png",
     "reported-trevenant.png",
     "reported-kubfu.png",
+    "reported-luxray.png",
 )
 DEFAULT_CLASSES = [
     "Alolan Geodude",
