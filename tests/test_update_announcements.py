@@ -8,8 +8,10 @@ from announcements import (
     ANNOUNCEMENT_CHANNEL_ID,
     ANNOUNCEMENT_ROLE_ID,
     ANNOUNCEMENT_STATE_KEY,
+    ANNOUNCEMENT_VERSION_KEY,
     PENDING_MESSAGE_STATE_KEY,
     UPDATE_ANNOUNCEMENT,
+    UPDATE_ANNOUNCEMENT_VERSION,
     post_update_announcement,
 )
 
@@ -53,12 +55,33 @@ class UpdateAnnouncementTests(unittest.IsolatedAsyncioTestCase):
             cog.bot_state[ANNOUNCEMENT_STATE_KEY],
             UPDATE_ANNOUNCEMENT,
         )
+        self.assertEqual(
+            cog.bot_state[ANNOUNCEMENT_VERSION_KEY],
+            UPDATE_ANNOUNCEMENT_VERSION,
+        )
         self.assertNotIn(PENDING_MESSAGE_STATE_KEY, cog.bot_state)
 
         cog.save_bot_state.reset_mock()
         self.assertFalse(await post_update_announcement(bot, cog))
         channel.send.assert_awaited_once()
         cog.save_bot_state.assert_not_called()
+
+    async def test_changed_release_version_sends_again_when_summary_matches(self):
+        channel = self.make_channel()
+        bot = SimpleNamespace(
+            get_channel=Mock(return_value=channel),
+            fetch_channel=AsyncMock(),
+        )
+        cog = SimpleNamespace(
+            bot_state={
+                ANNOUNCEMENT_STATE_KEY: UPDATE_ANNOUNCEMENT,
+                ANNOUNCEMENT_VERSION_KEY: "older-release",
+            },
+            save_bot_state=Mock(),
+        )
+
+        self.assertTrue(await post_update_announcement(bot, cog))
+        channel.send.assert_awaited_once()
 
     async def test_fetches_channel_if_not_cached(self):
         channel = self.make_channel()

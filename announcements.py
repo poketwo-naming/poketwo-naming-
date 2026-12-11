@@ -6,7 +6,9 @@ import discord
 ANNOUNCEMENT_CHANNEL_ID = 1574489953444827146
 ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
+ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-11-shiny-starboard"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
     "**Recognition and starboard update**\n"
@@ -26,6 +28,7 @@ async def post_update_announcement(bot, cog) -> bool:
 
     if (
         bot_state.get(ANNOUNCEMENT_STATE_KEY) == UPDATE_ANNOUNCEMENT
+        and bot_state.get(ANNOUNCEMENT_VERSION_KEY) == UPDATE_ANNOUNCEMENT_VERSION
         and bot_state.get(PENDING_MESSAGE_STATE_KEY) is None
     ):
         return False
@@ -51,8 +54,13 @@ async def post_update_announcement(bot, cog) -> bool:
             bot_state.pop(PENDING_MESSAGE_STATE_KEY)
             if message.content == content:
                 bot_state[ANNOUNCEMENT_STATE_KEY] = UPDATE_ANNOUNCEMENT
+                bot_state[ANNOUNCEMENT_VERSION_KEY] = UPDATE_ANNOUNCEMENT_VERSION
             cog.save_bot_state()
-            if bot_state.get(ANNOUNCEMENT_STATE_KEY) == UPDATE_ANNOUNCEMENT:
+            if (
+                bot_state.get(ANNOUNCEMENT_STATE_KEY) == UPDATE_ANNOUNCEMENT
+                and bot_state.get(ANNOUNCEMENT_VERSION_KEY)
+                == UPDATE_ANNOUNCEMENT_VERSION
+            ):
                 return message.content == content
 
     message = await channel.send(
@@ -72,6 +80,7 @@ async def post_update_announcement(bot, cog) -> bool:
 
     bot_state.pop(PENDING_MESSAGE_STATE_KEY)
     bot_state[ANNOUNCEMENT_STATE_KEY] = UPDATE_ANNOUNCEMENT
+    bot_state[ANNOUNCEMENT_VERSION_KEY] = UPDATE_ANNOUNCEMENT_VERSION
     cog.save_bot_state()
     return True
 
