@@ -9,6 +9,7 @@ A Discord bot designed to help Pokétwo players manage and name their Pokémon c
 - **Type Pings** - Choose Pokémon types to get pinged for, including dual-type spawns
 - **Best Names** - Show the shortest localized name, romanized for nicknames
 - **Catch Starboards** - Post rare/regional and partner Eevee/Pikachu, shiny, and Gigantamax or extreme-IV catches
+- **Player Profiles** - Show catch, IV, shiny, Gigantamax, MissingNo, and Pokémon unboxing statistics
 - **Bot Status** - Check if the bot is online
 
 Spawn recognition prefers the original image URL, starting Discord's resized
@@ -34,6 +35,10 @@ The `/tp` and `/qp` slash commands share selections with their `v!`
 counterparts. Their `add` and `remove` options accept space-separated names;
 you can use both together as long as a name isn't in both options. With no
 options, the slash commands open a private settings menu.
+`v!profile [@member]` backfills readable text-channel history the first time
+it runs, then keeps catch and Pokémon mystery-box reward statistics current.
+The bot needs permission to view channels and read message history; low/high
+unboxing IV stats are available when the reward message includes an IV percent.
 
 `v!rafk` shows your current server's reserves. **FFA** releases your chosen
 reserves immediately: enter listed Pokémon names separated by commas, or enter
@@ -87,6 +92,7 @@ channel renames; errors are logged.
 | Command | Usage | Description |
 |---------|-------|-------------|
 | `v!ping` | `v!ping` | Check bot status and latency |
+| `v!profile` | `v!profile` or `v!profile @member` | Show catch and Pokémon unboxing statistics; the first request imports readable channel history |
 | `v!tp` / `v!typeping` | `v!tp`, `v!tp water fire`, or `v!tp remove water fire` | Open the type-ping menu, enable types, or remove types |
 | `v!qp` / `v!questping` | `v!qp`, `v!qp kanto johto`, or `v!qp remove kanto johto` | Open the quest-ping menu, enable regions, or remove regions |
 | `/tp` | `/tp add:water fire` or `/tp remove:water fire` | Add or remove type pings using the slash command's options |

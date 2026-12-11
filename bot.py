@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 from time import perf_counter, time
 from types import CoroutineType
 from typing import Any, cast
@@ -34,6 +35,7 @@ from dex_tracking import (
     remove_caught_dex_entry,
 )
 from pokemon_recognition import PokemonImageRecognizer
+from profile_tracking import ProfileTrackingService, build_profile_embed
 from starboard import StarboardService, StarboardSettingsView
 from roles_channels import RolesChannelsSettingsView
 from tools.build_pokemon_types import (
@@ -178,6 +180,11 @@ SPAWN_RATE_PRICES = (
 )
 COMMAND_CATALOG = (
     ("General", "v!ping", "Shows the bot's gateway latency."),
+    (
+        "General",
+        "v!profile [@member]",
+        "Shows catch, IV, shiny, Gigantamax, MissingNo, and Pokémon unboxing stats.",
+    ),
     (
         "General",
         "v!typeping",
@@ -2828,6 +2835,10 @@ class PokéTwoNamingBot(commands.Cog):
         self.recognized_spawn_count = 0
         self.recent_spawn_times = {}
         self.class_names = {name.casefold(): name for name in self.recognizer.classes}
+        self.profile_tracking_service = ProfileTrackingService(POKETWO_BOT_ID)
+        self.profile_tracking_service.set_known_pokemon_names(
+            self.class_names.values()
+        )
         self.pokemon_types = self.load_pokemon_types()
         self.pokemon_sprite_ids = self.load_pokemon_sprite_ids()
         self.pokemon_spawn_chances = self.load_pokemon_spawn_chances()
@@ -4821,6 +4832,15 @@ class PokéTwoNamingBot(commands.Cog):
         # Ignore bot's own messages
         if message.author.id == self.bot.user.id:
             return
+        profile_tracking = getattr(self, "profile_tracking_service", None)
+        if profile_tracking is not None:
+            try:
+                profile_tracking.record_message(message)
+            except sqlite3.Error:
+                logging.getLogger(__name__).exception(
+                    "Could not update player profile from message %s",
+                    message.id,
+                )
         if re.fullmatch(r"[hH]!grab\s*", message.content):
             ctx = await self.bot.get_context(message)
             await self.grab_reserves(ctx, h_mode=True)
@@ -4878,6 +4898,15 @@ class PokéTwoNamingBot(commands.Cog):
             await self.breeding_box_service.handle_list_edit(payload.message)
             await self.dex_tracking_service.handle_list_edit(payload.message)
             message = getattr(payload, "message", None)
+            profile_tracking = getattr(self, "profile_tracking_service", None)
+            if message is not None and profile_tracking is not None:
+                try:
+                    profile_tracking.record_message(message)
+                except sqlite3.Error:
+                    logging.getLogger(__name__).exception(
+                        "Could not update player profile from edited message %s",
+                        message.id,
+                    )
             if (
                 message is not None
                 and getattr(getattr(message, "author", None), "id", None)
@@ -4895,6 +4924,15 @@ class PokéTwoNamingBot(commands.Cog):
         del before
         if after.author.id == self.bot.user.id:
             return
+        profile_tracking = getattr(self, "profile_tracking_service", None)
+        if profile_tracking is not None:
+            try:
+                profile_tracking.record_message(after)
+            except sqlite3.Error:
+                logging.getLogger(__name__).exception(
+                    "Could not update player profile from edited message %s",
+                    after.id,
+                )
         if after.author.id == POKETWO_BOT_ID:
             self.track_incense(after)
             await self.maybe_pause_after_incense_purchase(after)
@@ -6123,6 +6161,47 @@ class PokéTwoNamingBot(commands.Cog):
     async def ping(self, ctx):
         """Check if the bot is responsive"""
         await ctx.send(f"Pong! {self.bot.latency * 1000:.2f}ms")
+
+    @commands.command(name="profile")
+    async def profile(self, ctx, member: discord.Member | None = None):
+        """Show catch and Pokémon unboxing statistics for a server member."""
+        if ctx.guild is None:
+            await ctx.send("❌ Profiles can only be viewed inside a server.")
+            return
+
+        user = member or ctx.author
+        try:
+            async with ctx.typing():
+                failed_channels = (
+                    await self.profile_tracking_service.backfill_guild(ctx.guild)
+                )
+                stats = self.profile_tracking_service.stats(
+                    ctx.guild.id,
+                    user.id,
+                )
+        except sqlite3.Error:
+            logging.getLogger(__name__).exception(
+                "Could not load profile for user %s in server %s",
+                user.id,
+                ctx.guild.id,
+            )
+            await ctx.send(
+                "❌ I couldn't load this profile. Check the bot logs for details."
+            )
+            return
+
+        embed = build_profile_embed(user, stats)
+        if failed_channels:
+            channel_list = ", ".join(failed_channels[:5])
+            if len(failed_channels) > 5:
+                channel_list += f" and {len(failed_channels) - 5} more"
+            embed.set_footer(
+                text=(
+                    "History scan incomplete; grant message-history access to "
+                    f"retry these channels: {channel_list}"
+                )
+            )
+        await ctx.send(embed=embed)
 
     def update_ping_selections(
         self,

@@ -8,14 +8,14 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-11-shiny-starboard"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-11-player-profiles"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Recognition and starboard update**\n"
-    "• Added exact recognition references for Luxray, Salandit, Trevenant, "
-    "and Kubfu spawns\n"
-    "• Improved shiny starboard detection for additional Pokétwo catch formats "
-    "and edited catch messages"
+    "**Player profiles update**\n"
+    "• Added `v!profile [@member]` with catch totals, shiny/Gigantamax/MissingNo "
+    "counts, IV records, and Pokémon unboxing stats\n"
+    "• Backfills readable server message history and keeps profiles updated "
+    "from new catches and box rewards"
 )
 
 
