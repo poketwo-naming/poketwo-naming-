@@ -11,7 +11,7 @@ ASSET_DIR = Path(__file__).resolve().parent / "assets" / "profile"
 BACKGROUND = (41, 42, 47)
 FOREGROUND = (255, 255, 255)
 WIDTH = 1280
-HEIGHT = 1060
+HEIGHT = 754
 
 
 def build_profile_card(display_name: str, avatar_bytes: bytes, stats: ProfileStats) -> BytesIO:
@@ -94,16 +94,6 @@ def build_profile_card(display_name: str, avatar_bytes: bytes, stats: ProfileSta
     record(594, 0, "Lowest Shiny IV:", stats.lowest_shiny_iv)
     icon(0, 895, 694)
     fitted_text((937, 700), f"Box Shiny: {stats.shiny_unboxes:,}", fonts["heading"], 331)
-
-    fitted_text((58, 780), "Pokemon Unboxings", fonts["heading"], 330)
-    for index, text in enumerate((
-        f"Total: {stats.pokemon_unboxed:,}",
-        f"Low IV: {stats.low_iv_unboxes:,}",
-        f"High IV: {stats.high_iv_unboxes:,}",
-    )):
-        fitted_text((58, 824 + index * 44), text, fonts["body"], 325)
-    record(780, 2, "Highest Box IV:", stats.highest_unboxed_iv)
-    record(904, 1, "Lowest Box IV:", stats.lowest_unboxed_iv)
 
     output = BytesIO()
     image.save(output, format="PNG", optimize=True)

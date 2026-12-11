@@ -184,7 +184,7 @@ COMMAND_CATALOG = (
     (
         "General",
         "v!profile [@member]",
-        "Shows catch, IV, shiny, Gigantamax, MissingNo, and Pokémon unboxing stats.",
+        "Shows catch, IV, shiny, Gigantamax, MissingNo, and shiny box stats.",
     ),
     (
         "Administration",
@@ -6171,7 +6171,7 @@ class PokéTwoNamingBot(commands.Cog):
 
     @commands.command(name="profile")
     async def profile(self, ctx, member: discord.Member | None = None):
-        """Show catch and Pokémon unboxing statistics for a server member."""
+        """Show catch and shiny box statistics for a server member."""
         if ctx.guild is None:
             await ctx.send("❌ Profiles can only be viewed inside a server.")
             return
@@ -6204,10 +6204,7 @@ class PokéTwoNamingBot(commands.Cog):
             await ctx.send("❌ I couldn't create this profile. Check the bot logs.")
             return
 
-        embed = discord.Embed(color=0x292A2F)
-        embed.set_image(url="attachment://profile.png")
         await ctx.send(
-            embed=embed,
             file=discord.File(
                 card,
                 filename="profile.png",

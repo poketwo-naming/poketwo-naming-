@@ -227,16 +227,16 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
             card = build_profile_card("rotten apple 11", avatar, stats)
 
         with Image.open(card) as image:
-            self.assertEqual(image.size, (1280, 1060))
+            self.assertEqual(image.size, (1280, 754))
             self.assertEqual(image.getpixel((0, 0)), (41, 42, 47))
             self.assertEqual(image.getpixel((600, 100)), (255, 255, 255))
             self.assertEqual(image.getpixel((108, 100)), (20, 160, 220))
         for text in (
             "rotten apple 11", "Pokemon Catches", "Total: 1", "Shiny: 1",
             "High IV: 1", "Level 22 Pikachu", "95.00%", "Box Shiny: 0",
-            "Pokemon Unboxings",
         ):
             self.assertIn(text, rendered_text)
+        self.assertNotIn("Pokemon Unboxings", rendered_text)
 
     async def test_profile_command_shows_saved_stats_without_scanning(self):
         user = SimpleNamespace(
@@ -260,7 +260,7 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.service.backfill_guild.assert_not_awaited()
         self.service.stats.assert_called_once_with(123, 999)
         sent = ctx.send.await_args.kwargs
-        self.assertEqual(sent["embed"].image.url, "attachment://profile.png")
+        self.assertNotIn("embed", sent)
         self.assertEqual(sent["file"].filename, "profile.png")
         with Image.open(sent["file"].fp) as image:
             self.assertEqual(image.getpixel((108, 100)), (20, 160, 220))

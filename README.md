@@ -9,7 +9,7 @@ A Discord bot designed to help Pokétwo players manage and name their Pokémon c
 - **Type Pings** - Choose Pokémon types to get pinged for, including dual-type spawns
 - **Best Names** - Show the shortest localized name, romanized for nicknames
 - **Catch Starboards** - Post rare/regional and partner Eevee/Pikachu, shiny, and Gigantamax or extreme-IV catches
-- **Player Profiles** - Show catch, IV, shiny, Gigantamax, MissingNo, and Pokémon unboxing statistics
+- **Player Profiles** - Show catch, IV, shiny, Gigantamax, MissingNo, and shiny box statistics
 - **Bot Status** - Check if the bot is online
 
 Spawn recognition prefers the original image URL, starting Discord's resized
@@ -35,15 +35,17 @@ The `/tp` and `/qp` slash commands share selections with their `v!`
 counterparts. Their `add` and `remove` options accept space-separated names;
 you can use both together as long as a name isn't in both options. With no
 options, the slash commands open a private settings menu.
-`v!profile [@member]` immediately shows a profile image with the member's avatar
-and saved statistics; new recognized catches update profiles automatically. Restricted staff
+`v!profile [@member]` immediately shows a profile image with the member's avatar,
+catch statistics, and Box Shiny count; it needs Attach Files permission.
+New recognized catches update profiles automatically. Restricted staff
 can run `v!backfill` to import past catches and Pokémon mystery-box rewards from
 readable text channels and active threads. The progress message shows the
 current channel, channels processed, messages scanned, and catch messages found.
 Previously scanned channels are skipped, and inaccessible channels can be retried
 after granting View Channel and Read Message History permissions. Deleted messages
-and inaccessible or archived threads cannot be imported. Low/high unboxing IV
-stats are available only when the reward message includes an IV percentage.
+and inaccessible or archived threads cannot be imported. Unboxing IVs are
+recorded only when the reward message includes an IV percentage; the profile
+card displays only the Box Shiny count for unboxings.
 
 `v!rafk` shows your current server's reserves. **FFA** releases your chosen
 reserves immediately: enter listed Pokémon names separated by commas, or enter
@@ -97,7 +99,7 @@ channel renames; errors are logged.
 | Command | Usage | Description |
 |---------|-------|-------------|
 | `v!ping` | `v!ping` | Check bot status and latency |
-| `v!profile` | `v!profile` or `v!profile @member` | Show saved catch and Pokémon unboxing statistics |
+| `v!profile` | `v!profile` or `v!profile @member` | Show saved catch and shiny box statistics |
 | `v!backfill` | `v!backfill` | Import past profile history and show progress (restricted) |
 | `v!tp` / `v!typeping` | `v!tp`, `v!tp water fire`, or `v!tp remove water fire` | Open the type-ping menu, enable types, or remove types |
 | `v!qp` / `v!questping` | `v!qp`, `v!qp kanto johto`, or `v!qp remove kanto johto` | Open the quest-ping menu, enable regions, or remove regions |
