@@ -158,9 +158,20 @@ def parse_catch(message) -> Catch | None:
             r"([\d,]+)(?:\*\*)?\)",
             text, re.IGNORECASE,
         )
+    shiny = bool(re.search(
+        r"(?:"
+        r"these colors seem unusual"
+        r"|shiny\s+(?:pok[eé]mon|catch)"
+        r"|(?:this|that|it)\s+(?:is|seems(?:\s+to\s+be)?)\s+(?:a\s+)?shiny"
+        r"|it['’]s\s+(?:a\s+)?shiny"
+        r"|✨"
+        r")",
+        text,
+        re.IGNORECASE,
+    ))
     return Catch(
         match.group(1), name, int(match.group(2)), match.group(4), gender,
-        bool(re.search(r"these colors seem unusual", text, re.IGNORECASE)),
+        shiny,
         bool(re.search(r"\bgigantamax\b", text, re.IGNORECASE)),
         chain.group(1) if chain else None,
     )

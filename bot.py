@@ -4877,6 +4877,17 @@ class PokéTwoNamingBot(commands.Cog):
         if {"content", "embeds", "components"}.intersection(payload.data):
             await self.breeding_box_service.handle_list_edit(payload.message)
             await self.dex_tracking_service.handle_list_edit(payload.message)
+            message = getattr(payload, "message", None)
+            if (
+                message is not None
+                and getattr(getattr(message, "author", None), "id", None)
+                == POKETWO_BOT_ID
+                and getattr(message, "guild", None) is not None
+                and self.bot_state.get("guild_settings", {})
+                .get(str(message.guild.id), {})
+                .get("starboard")
+            ):
+                await self.starboard_service.handle(message)
 
     @commands.Cog.listener()
     async def on_message_edit(self, before, after):

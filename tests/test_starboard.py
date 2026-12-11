@@ -78,6 +78,20 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((catch.user_id, catch.pokemon, catch.iv_text, catch.chain),
                          ("999", "Charizard", "9.99", "42"))
 
+    def test_alternate_shiny_confirmation_formats(self):
+        for shiny_text in (
+            "This is a shiny Pokémon!",
+            "It seems to be shiny!",
+            "Shiny Catch!",
+            "✨",
+        ):
+            with self.subTest(shiny_text=shiny_text):
+                self.message.content = (
+                    "Congratulations <@999>! You caught a Level 22 Charizard "
+                    "(52.15%)!\n" + shiny_text
+                )
+                self.assertTrue(parse_catch(self.message).shiny)
+
     async def test_vivillon_catch_embedded_in_fields_posts(self):
         self.message.content = ""
         self.message.embeds = [SimpleNamespace(
@@ -445,6 +459,25 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
         self.message.content = "Congratulations <@999>! You caught a Level 3 Miraidon (50.54%)!"
         await self.cog.on_message(self.message)
         self.channels[1].send.assert_awaited_once()
+
+    async def test_raw_edit_routes_shiny_catch_confirmation(self):
+        self.cog.breeding_box_service = SimpleNamespace(
+            handle_list_edit=AsyncMock()
+        )
+        self.cog.dex_tracking_service = SimpleNamespace(
+            handle_list_edit=AsyncMock()
+        )
+        self.message.author = SimpleNamespace(id=POKETWO_BOT_ID)
+        self.message.content = (
+            "Congratulations <@999>! You caught a Level 22 Charizard "
+            "(52.15%)!\nThis is a shiny Pokémon!"
+        )
+        payload = SimpleNamespace(
+            data={"embeds": []},
+            message=self.message,
+        )
+        await PokéTwoNamingBot.on_raw_message_edit(self.cog, payload)
+        self.channels[2].send.assert_awaited_once()
 
     async def test_poketwo_iv_label_routes_to_all_matching_boards(self):
         self.message.content = (
