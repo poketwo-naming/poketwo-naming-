@@ -8,13 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-11-profile-backfill"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-11-profile-card"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Profile backfill update**\n"
-    "• `v!profile` now shows saved statistics without waiting for a history scan\n"
-    "• Staff can use `v!backfill` to import past catches and box rewards, with "
-    "progress showing the current channel and scan totals"
+    "**Profile appearance update**\n"
+    "• `v!profile` now displays a profile card with your avatar and name at "
+    "the top left, catch statistics, IV records, and Pokémon unboxing statistics"
 )
 
 

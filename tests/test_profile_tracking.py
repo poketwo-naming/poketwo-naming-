@@ -1,14 +1,17 @@
 import unittest
 from datetime import datetime, timezone
+from io import BytesIO
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import discord
+from PIL import Image, ImageDraw
 
 from bot import PokéTwoNamingBot
-from profile_tracking import BackfillProgress, ProfileTrackingService, build_profile_embed
+from profile_card import build_profile_card
+from profile_tracking import BackfillProgress, ProfileTrackingService
 
 
 POKETWO_BOT_ID = 716390085896962058
@@ -27,6 +30,15 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         )
         self.guild = SimpleNamespace(id=123)
         self.channel = SimpleNamespace(id=456, mention="<#456>")
+
+    def avatar(self):
+        image_bytes = BytesIO()
+        Image.new("RGB", (128, 128), (20, 160, 220)).save(image_bytes, format="PNG")
+        asset = Mock()
+        asset.with_format.return_value = asset
+        asset.with_size.return_value = asset
+        asset.read = AsyncMock(return_value=image_bytes.getvalue())
+        return asset
 
     def message(
         self,
@@ -196,27 +208,41 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.service.backfill_guild(guild), ["<#456>"])
         self.assertFalse(self.service.channel_scanned(123, 456))
 
-    def test_profile_embed_shows_user_identity_and_requested_categories(self):
+    def test_profile_card_matches_reference_and_shows_statistics(self):
+        self.service.record_message(self.message(
+            900,
+            "Congratulations <@999>! You caught a Level 22 Pikachu (95.00%)!"
+            "\nThese colors seem unusual... ✨",
+        ))
         stats = self.service.stats(123, 999)
-        user = SimpleNamespace(
-            display_name="Trainer",
-            display_avatar=SimpleNamespace(url="https://example.com/avatar.png"),
-        )
+        avatar = self.avatar().read.return_value
+        rendered_text = []
+        original_text = ImageDraw.ImageDraw.text
 
-        embed = build_profile_embed(user, stats)
+        def capture_text(draw, xy, text, *args, **kwargs):
+            rendered_text.append(text)
+            return original_text(draw, xy, text, *args, **kwargs)
 
-        self.assertEqual(embed.author.name, "Trainer")
-        self.assertEqual(embed.author.icon_url, "https://example.com/avatar.png")
-        self.assertEqual(embed.title, "Pokémon Profile")
-        self.assertEqual(len(embed.fields), 3)
-        self.assertIn("Missingno", embed.fields[0].value)
-        self.assertIn("Shiny", embed.fields[2].value)
+        with patch.object(ImageDraw.ImageDraw, "text", autospec=True, side_effect=capture_text):
+            card = build_profile_card("rotten apple 11", avatar, stats)
+
+        with Image.open(card) as image:
+            self.assertEqual(image.size, (1280, 1060))
+            self.assertEqual(image.getpixel((0, 0)), (41, 42, 47))
+            self.assertEqual(image.getpixel((600, 100)), (255, 255, 255))
+            self.assertEqual(image.getpixel((108, 100)), (20, 160, 220))
+        for text in (
+            "rotten apple 11", "Pokemon Catches", "Total: 1", "Shiny: 1",
+            "High IV: 1", "Level 22 Pikachu", "95.00%", "Box Shiny: 0",
+            "Pokemon Unboxings",
+        ):
+            self.assertIn(text, rendered_text)
 
     async def test_profile_command_shows_saved_stats_without_scanning(self):
         user = SimpleNamespace(
             id=999,
             display_name="Trainer",
-            display_avatar=SimpleNamespace(url="https://example.com/avatar.png"),
+            display_avatar=self.avatar(),
         )
         stats = self.service.stats(123, user.id)
         self.service.backfill_guild = AsyncMock(return_value=[])
@@ -233,14 +259,17 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
 
         self.service.backfill_guild.assert_not_awaited()
         self.service.stats.assert_called_once_with(123, 999)
-        sent_embed = ctx.send.await_args.kwargs["embed"]
-        self.assertEqual(sent_embed.author.name, "Trainer")
+        sent = ctx.send.await_args.kwargs
+        self.assertEqual(sent["embed"].image.url, "attachment://profile.png")
+        self.assertEqual(sent["file"].filename, "profile.png")
+        with Image.open(sent["file"].fp) as image:
+            self.assertEqual(image.getpixel((108, 100)), (20, 160, 220))
 
     async def test_profile_without_member_uses_own_stats(self):
         user = SimpleNamespace(
             id=999,
             display_name="Trainer",
-            display_avatar=SimpleNamespace(url="https://example.com/avatar.png"),
+            display_avatar=self.avatar(),
         )
         self.service.backfill_guild = AsyncMock()
         ctx = SimpleNamespace(guild=self.guild, author=user, send=AsyncMock())
@@ -249,7 +278,19 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         await PokéTwoNamingBot.profile.callback(cog, ctx)
 
         self.service.backfill_guild.assert_not_awaited()
-        self.assertEqual(ctx.send.await_args.kwargs["embed"].author.name, "Trainer")
+        self.assertEqual(ctx.send.await_args.kwargs["file"].filename, "profile.png")
+        user.display_avatar.read.assert_awaited_once()
+
+    async def test_profile_reports_unreadable_avatar(self):
+        asset = self.avatar()
+        asset.read.return_value = b"not an image"
+        user = SimpleNamespace(id=999, display_name="Trainer", display_avatar=asset)
+        ctx = SimpleNamespace(guild=self.guild, author=user, send=AsyncMock())
+        cog = SimpleNamespace(profile_tracking_service=self.service)
+
+        await PokéTwoNamingBot.profile.callback(cog, ctx)
+
+        self.assertIn("couldn't create", ctx.send.await_args.args[0])
 
     async def test_profile_scan_reports_progress_and_inaccessible_channels(self):
         async def scan(guild, *, on_progress):

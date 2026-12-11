@@ -35,8 +35,8 @@ The `/tp` and `/qp` slash commands share selections with their `v!`
 counterparts. Their `add` and `remove` options accept space-separated names;
 you can use both together as long as a name isn't in both options. With no
 options, the slash commands open a private settings menu.
-`v!profile [@member]` immediately shows saved statistics for you or a selected
-member; new recognized catches update profiles automatically. Restricted staff
+`v!profile [@member]` immediately shows a profile image with the member's avatar
+and saved statistics; new recognized catches update profiles automatically. Restricted staff
 can run `v!backfill` to import past catches and Pokémon mystery-box rewards from
 readable text channels and active threads. The progress message shows the
 current channel, channels processed, messages scanned, and catch messages found.

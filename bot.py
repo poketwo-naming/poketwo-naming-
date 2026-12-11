@@ -34,8 +34,9 @@ from dex_tracking import (
     dex_ping_owners,
     remove_caught_dex_entry,
 )
+from profile_card import build_profile_card
 from pokemon_recognition import PokemonImageRecognizer
-from profile_tracking import BackfillProgress, ProfileTrackingService, build_profile_embed
+from profile_tracking import BackfillProgress, ProfileTrackingService
 from starboard import StarboardService, StarboardSettingsView
 from roles_channels import RolesChannelsSettingsView
 from tools.build_pokemon_types import (
@@ -6189,7 +6190,30 @@ class PokéTwoNamingBot(commands.Cog):
             )
             return
 
-        await ctx.send(embed=build_profile_embed(user, stats))
+        try:
+            avatar = await user.display_avatar.with_format("png").with_size(128).read()
+            card = await asyncio.to_thread(
+                build_profile_card, user.display_name, avatar, stats
+            )
+        except (discord.HTTPException, OSError, ValueError):
+            logging.getLogger(__name__).exception(
+                "Could not render profile for user %s in server %s",
+                user.id,
+                ctx.guild.id,
+            )
+            await ctx.send("❌ I couldn't create this profile. Check the bot logs.")
+            return
+
+        embed = discord.Embed(color=0x292A2F)
+        embed.set_image(url="attachment://profile.png")
+        await ctx.send(
+            embed=embed,
+            file=discord.File(
+                card,
+                filename="profile.png",
+                description=f"Profile statistics for {user.display_name}",
+            ),
+        )
 
     @commands.command(name="backfill")
     async def profile_scan(self, ctx):
