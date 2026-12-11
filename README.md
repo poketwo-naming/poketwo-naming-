@@ -35,10 +35,15 @@ The `/tp` and `/qp` slash commands share selections with their `v!`
 counterparts. Their `add` and `remove` options accept space-separated names;
 you can use both together as long as a name isn't in both options. With no
 options, the slash commands open a private settings menu.
-`v!profile [@member]` backfills readable text-channel history the first time
-it runs, then keeps catch and Pokémon mystery-box reward statistics current.
-The bot needs permission to view channels and read message history; low/high
-unboxing IV stats are available when the reward message includes an IV percent.
+`v!profile [@member]` immediately shows saved statistics for you or a selected
+member; new recognized catches update profiles automatically. Restricted staff
+can run `v!backfill` to import past catches and Pokémon mystery-box rewards from
+readable text channels and active threads. The progress message shows the
+current channel, channels processed, messages scanned, and catch messages found.
+Previously scanned channels are skipped, and inaccessible channels can be retried
+after granting View Channel and Read Message History permissions. Deleted messages
+and inaccessible or archived threads cannot be imported. Low/high unboxing IV
+stats are available only when the reward message includes an IV percentage.
 
 `v!rafk` shows your current server's reserves. **FFA** releases your chosen
 reserves immediately: enter listed Pokémon names separated by commas, or enter
@@ -92,7 +97,8 @@ channel renames; errors are logged.
 | Command | Usage | Description |
 |---------|-------|-------------|
 | `v!ping` | `v!ping` | Check bot status and latency |
-| `v!profile` | `v!profile` or `v!profile @member` | Show catch and Pokémon unboxing statistics; the first request imports readable channel history |
+| `v!profile` | `v!profile` or `v!profile @member` | Show saved catch and Pokémon unboxing statistics |
+| `v!backfill` | `v!backfill` | Import past profile history and show progress (restricted) |
 | `v!tp` / `v!typeping` | `v!tp`, `v!tp water fire`, or `v!tp remove water fire` | Open the type-ping menu, enable types, or remove types |
 | `v!qp` / `v!questping` | `v!qp`, `v!qp kanto johto`, or `v!qp remove kanto johto` | Open the quest-ping menu, enable regions, or remove regions |
 | `/tp` | `/tp add:water fire` or `/tp remove:water fire` | Add or remove type pings using the slash command's options |

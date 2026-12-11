@@ -1,5 +1,6 @@
 """Track catch and Pokémon unboxing statistics for player profiles."""
 from collections import deque
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 import logging
 import os
@@ -66,6 +67,15 @@ class UnboxedPokemon:
     level: int | None
     iv: float | None
     shiny: bool
+
+
+@dataclass(frozen=True)
+class BackfillProgress:
+    channel: str
+    channels_done: int
+    channels_total: int
+    messages_scanned: int
+    catches_found: int
 
 
 def parse_unboxed_pokemon(
@@ -351,21 +361,21 @@ class ProfileTrackingService:
         self.pending_box_openers.pop(int(channel_id), None)
         return len(rewards)
 
-    def record_message(self, message) -> None:
-        """Record catch or unboxing messages and remember box-opening commands."""
+    def record_message(self, message) -> bool:
+        """Record a message and return whether it was a recognized catch."""
         guild_id = self._guild_id(message)
         if guild_id is None:
-            return
+            return False
 
         author = getattr(message, "author", None)
         author_id = getattr(author, "id", None)
         if author_id == self.poketwo_bot_id:
-            self._record_catch(message, guild_id)
+            caught = self._record_catch(message, guild_id)
             self._record_unboxes(message, guild_id)
-            return
+            return caught
 
         if getattr(author, "bot", False):
-            return
+            return False
         content = getattr(message, "content", "") or ""
         content = re.sub(
             rf"^\s*<@!?{self.poketwo_bot_id}>\s*",
@@ -373,7 +383,7 @@ class ProfileTrackingService:
             content,
         )
         if not BOX_COMMAND_PATTERN.fullmatch(content.strip()):
-            return
+            return False
         channel_id = getattr(getattr(message, "channel", None), "id", None)
         user_id = self._user_id(message)
         if channel_id is not None and user_id is not None:
@@ -381,6 +391,7 @@ class ProfileTrackingService:
                 int(channel_id),
                 deque(),
             ).append((user_id, time.monotonic()))
+        return False
 
     def channel_scanned(self, guild_id: int, channel_id: int) -> bool:
         with self._connect() as connection:
@@ -403,26 +414,67 @@ class ProfileTrackingService:
                 (guild_id, channel_id),
             )
 
-    async def backfill_guild(self, guild) -> list[str]:
-        """Import past messages from readable text channels once per channel."""
+    async def backfill_guild(
+        self,
+        guild,
+        on_progress: Callable[[BackfillProgress], Awaitable[None]] | None = None,
+    ) -> list[str]:
+        """Import readable text-channel and active-thread history once per channel."""
         failed_channels = []
-        for channel in guild.text_channels:
+        channels = list(
+            {channel.id: channel for channel in (
+                *guild.text_channels, *getattr(guild, "threads", ())
+            )}.values()
+        )
+        channels_done = 0
+        messages_scanned = 0
+        catches_found = 0
+        last_report = 0.0
+
+        async def report(channel, force=False):
+            nonlocal last_report
+            now = time.monotonic()
+            if on_progress is not None and (force or now - last_report >= 5):
+                await on_progress(BackfillProgress(
+                    channel=channel.mention,
+                    channels_done=channels_done,
+                    channels_total=len(channels),
+                    messages_scanned=messages_scanned,
+                    catches_found=catches_found,
+                ))
+                last_report = now
+
+        for channel in channels:
             if self.channel_scanned(guild.id, channel.id):
+                channels_done += 1
+                continue
+            await report(channel)
+            permissions = channel.permissions_for(guild.me)
+            if not (permissions.view_channel and permissions.read_message_history):
+                failed_channels.append(channel.mention)
+                channels_done += 1
+                await report(channel)
                 continue
             try:
                 async for message in channel.history(
                     limit=None,
                     oldest_first=True,
                 ):
-                    self.record_message(message)
-            except discord.HTTPException as error:
+                    catches_found += int(self.record_message(message))
+                    messages_scanned += 1
+                    await report(channel)
+            except discord.HTTPException:
                 logging.getLogger(__name__).exception(
                     "Could not scan profile history in channel %s",
                     channel.id,
                 )
                 failed_channels.append(channel.mention)
-                continue
-            self.mark_channel_scanned(guild.id, channel.id)
+            else:
+                self.mark_channel_scanned(guild.id, channel.id)
+            channels_done += 1
+            await report(channel)
+        if channels:
+            await report(channels[-1], force=True)
         return failed_channels
 
     @staticmethod

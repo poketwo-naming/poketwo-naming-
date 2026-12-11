@@ -35,7 +35,7 @@ from dex_tracking import (
     remove_caught_dex_entry,
 )
 from pokemon_recognition import PokemonImageRecognizer
-from profile_tracking import ProfileTrackingService, build_profile_embed
+from profile_tracking import BackfillProgress, ProfileTrackingService, build_profile_embed
 from starboard import StarboardService, StarboardSettingsView
 from roles_channels import RolesChannelsSettingsView
 from tools.build_pokemon_types import (
@@ -184,6 +184,11 @@ COMMAND_CATALOG = (
         "General",
         "v!profile [@member]",
         "Shows catch, IV, shiny, Gigantamax, MissingNo, and Pokémon unboxing stats.",
+    ),
+    (
+        "Administration",
+        "v!backfill",
+        "Imports past profile catches and box rewards with scan progress. Restricted.",
     ),
     (
         "General",
@@ -2839,6 +2844,7 @@ class PokéTwoNamingBot(commands.Cog):
         self.profile_tracking_service.set_known_pokemon_names(
             self.class_names.values()
         )
+        self.profile_scans_in_progress: set[int] = set()
         self.pokemon_types = self.load_pokemon_types()
         self.pokemon_sprite_ids = self.load_pokemon_sprite_ids()
         self.pokemon_spawn_chances = self.load_pokemon_spawn_chances()
@@ -6171,14 +6177,7 @@ class PokéTwoNamingBot(commands.Cog):
 
         user = member or ctx.author
         try:
-            async with ctx.typing():
-                failed_channels = (
-                    await self.profile_tracking_service.backfill_guild(ctx.guild)
-                )
-                stats = self.profile_tracking_service.stats(
-                    ctx.guild.id,
-                    user.id,
-                )
+            stats = self.profile_tracking_service.stats(ctx.guild.id, user.id)
         except sqlite3.Error:
             logging.getLogger(__name__).exception(
                 "Could not load profile for user %s in server %s",
@@ -6190,18 +6189,81 @@ class PokéTwoNamingBot(commands.Cog):
             )
             return
 
-        embed = build_profile_embed(user, stats)
-        if failed_channels:
-            channel_list = ", ".join(failed_channels[:5])
-            if len(failed_channels) > 5:
-                channel_list += f" and {len(failed_channels) - 5} more"
-            embed.set_footer(
-                text=(
-                    "History scan incomplete; grant message-history access to "
-                    f"retry these channels: {channel_list}"
-                )
+        await ctx.send(embed=build_profile_embed(user, stats))
+
+    @commands.command(name="backfill")
+    async def profile_scan(self, ctx):
+        """Import past profile history with progress updates."""
+        if ctx.guild is None:
+            await ctx.send("❌ Backfill can only be run inside a server.")
+            return
+        if not self.has_restricted_permission(ctx):
+            await ctx.send("❌ You do not have permission to run a backfill.")
+            return
+        guild_id = ctx.guild.id
+        if guild_id in self.profile_scans_in_progress:
+            await ctx.send("A profile backfill is already running in this server.")
+            return
+
+        self.profile_scans_in_progress.add(guild_id)
+        try:
+            status = await ctx.send(
+                "🔄 Profile backfill started. Scanning accessible channels and "
+                "active threads; this may take a while."
             )
-        await ctx.send(embed=embed)
+            latest_progress: BackfillProgress | None = None
+
+            async def update_progress(progress: BackfillProgress) -> None:
+                nonlocal latest_progress
+                latest_progress = progress
+                try:
+                    await status.edit(content=(
+                        "🔄 **Profile backfill in progress**\n"
+                        f"Current channel: {progress.channel}\n"
+                        f"Channels processed: {progress.channels_done:,}/"
+                        f"{progress.channels_total:,}\n"
+                        f"Messages scanned: {progress.messages_scanned:,}\n"
+                        f"Catch messages found: {progress.catches_found:,}"
+                    ))
+                except discord.HTTPException:
+                    logging.getLogger(__name__).exception(
+                        "Could not update profile backfill progress"
+                    )
+
+            failed_channels = await self.profile_tracking_service.backfill_guild(
+                ctx.guild, on_progress=update_progress
+            )
+            if latest_progress is not None:
+                try:
+                    await status.edit(content=(
+                        "**Profile backfill finished**\n"
+                        f"Channels processed: {latest_progress.channels_done:,}/"
+                        f"{latest_progress.channels_total:,}\n"
+                        f"Messages scanned: {latest_progress.messages_scanned:,}\n"
+                        f"Catch messages found: {latest_progress.catches_found:,}"
+                    ))
+                except discord.HTTPException:
+                    logging.getLogger(__name__).exception(
+                        "Could not update completed profile backfill status"
+                    )
+            if failed_channels:
+                channel_list = ", ".join(failed_channels[:5])
+                if len(failed_channels) > 5:
+                    channel_list += f" and {len(failed_channels) - 5} more"
+                await ctx.send(
+                    "⚠️ Profile backfill finished, but could not read: "
+                    f"{channel_list}. Check channel and message-history permissions "
+                    "and run `v!backfill` again to retry."
+                )
+            else:
+                await ctx.send("✅ Profile backfill complete. Use `v!profile` to see your stats.")
+        except sqlite3.Error:
+            logging.getLogger(__name__).exception(
+                "Could not backfill profiles for server %s", guild_id
+            )
+            await ctx.send("❌ Profile backfill failed. Check the bot logs for details.")
+        finally:
+            self.profile_scans_in_progress.discard(guild_id)
 
     def update_ping_selections(
         self,

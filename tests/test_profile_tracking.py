@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock
 import discord
 
 from bot import PokéTwoNamingBot
-from profile_tracking import ProfileTrackingService, build_profile_embed
+from profile_tracking import BackfillProgress, ProfileTrackingService, build_profile_embed
 
 
 POKETWO_BOT_ID = 716390085896962058
@@ -122,6 +122,9 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self):
                 self.history_calls = 0
 
+            def permissions_for(self, member):
+                return SimpleNamespace(view_channel=True, read_message_history=True)
+
             async def history(self, *, limit, oldest_first):
                 self.history_calls += 1
                 self.assert_history_options(limit, oldest_first)
@@ -133,12 +136,65 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
                 assert oldest_first is True
 
         channel = HistoryChannel()
-        guild = SimpleNamespace(id=123, text_channels=[channel])
+        guild = SimpleNamespace(id=123, me=object(), text_channels=[channel])
+        progress = AsyncMock()
 
-        self.assertEqual(await self.service.backfill_guild(guild), [])
+        self.assertEqual(await self.service.backfill_guild(guild, progress), [])
         self.assertEqual(await self.service.backfill_guild(guild), [])
         self.assertEqual(channel.history_calls, 1)
         self.assertEqual(self.service.stats(123, 999).catches, 1)
+        final = progress.await_args.args[0]
+        self.assertEqual(final.channel, "<#456>")
+        self.assertEqual((final.channels_done, final.channels_total), (1, 1))
+        self.assertEqual((final.messages_scanned, final.catches_found), (1, 1))
+
+    async def test_history_includes_active_threads_and_skips_completed_channels(self):
+        catch = self.message(
+            301,
+            "Congratulations <@999>! You caught a Level 5 Pikachu (95.00%)!",
+        )
+
+        class HistoryChannel:
+            def __init__(self, channel_id):
+                self.id = channel_id
+                self.mention = f"<#{channel_id}>"
+                self.calls = 0
+
+            async def history(self, *, limit, oldest_first):
+                self.calls += 1
+                yield catch
+
+            def permissions_for(self, member):
+                return SimpleNamespace(view_channel=True, read_message_history=True)
+
+        channel = HistoryChannel(456)
+        thread = HistoryChannel(789)
+        self.service.mark_channel_scanned(self.guild.id, channel.id)
+        progress = AsyncMock()
+
+        await self.service.backfill_guild(
+            SimpleNamespace(id=123, me=object(), text_channels=[channel], threads=[thread]),
+            progress,
+        )
+
+        self.assertEqual((channel.calls, thread.calls), (0, 1))
+        final = progress.await_args.args[0]
+        self.assertEqual((final.channels_done, final.channels_total), (2, 2))
+        self.assertEqual(final.channel, "<#789>")
+        self.assertEqual(final.catches_found, 1)
+
+    async def test_history_reports_channels_without_history_permission(self):
+        channel = SimpleNamespace(
+            id=456,
+            mention="<#456>",
+            permissions_for=Mock(return_value=SimpleNamespace(
+                view_channel=True, read_message_history=False
+            )),
+        )
+        guild = SimpleNamespace(id=123, me=object(), text_channels=[channel])
+
+        self.assertEqual(await self.service.backfill_guild(guild), ["<#456>"])
+        self.assertFalse(self.service.channel_scanned(123, 456))
 
     def test_profile_embed_shows_user_identity_and_requested_categories(self):
         stats = self.service.stats(123, 999)
@@ -156,7 +212,7 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Missingno", embed.fields[0].value)
         self.assertIn("Shiny", embed.fields[2].value)
 
-    async def test_profile_command_backfills_and_sends_the_selected_member(self):
+    async def test_profile_command_shows_saved_stats_without_scanning(self):
         user = SimpleNamespace(
             id=999,
             display_name="Trainer",
@@ -166,27 +222,110 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.service.backfill_guild = AsyncMock(return_value=[])
         self.service.stats = Mock(return_value=stats)
 
-        class TypingContext:
-            async def __aenter__(self):
-                return None
-
-            async def __aexit__(self, *_):
-                return False
-
         ctx = SimpleNamespace(
             guild=self.guild,
             author=SimpleNamespace(id=456),
-            typing=lambda: TypingContext(),
             send=AsyncMock(),
         )
         cog = SimpleNamespace(profile_tracking_service=self.service)
 
         await PokéTwoNamingBot.profile.callback(cog, ctx, user)
 
-        self.service.backfill_guild.assert_awaited_once_with(self.guild)
+        self.service.backfill_guild.assert_not_awaited()
         self.service.stats.assert_called_once_with(123, 999)
         sent_embed = ctx.send.await_args.kwargs["embed"]
         self.assertEqual(sent_embed.author.name, "Trainer")
+
+    async def test_profile_without_member_uses_own_stats(self):
+        user = SimpleNamespace(
+            id=999,
+            display_name="Trainer",
+            display_avatar=SimpleNamespace(url="https://example.com/avatar.png"),
+        )
+        self.service.backfill_guild = AsyncMock()
+        ctx = SimpleNamespace(guild=self.guild, author=user, send=AsyncMock())
+        cog = SimpleNamespace(profile_tracking_service=self.service)
+
+        await PokéTwoNamingBot.profile.callback(cog, ctx)
+
+        self.service.backfill_guild.assert_not_awaited()
+        self.assertEqual(ctx.send.await_args.kwargs["embed"].author.name, "Trainer")
+
+    async def test_profile_scan_reports_progress_and_inaccessible_channels(self):
+        async def scan(guild, *, on_progress):
+            self.assertEqual(guild, self.guild)
+            await on_progress(BackfillProgress("<#456>", 0, 3, 42, 4))
+            return ["<#456>"]
+
+        self.service.backfill_guild = AsyncMock(side_effect=scan)
+        status = SimpleNamespace(edit=AsyncMock())
+        ctx = SimpleNamespace(guild=self.guild, send=AsyncMock(return_value=status))
+        cog = SimpleNamespace(
+            profile_tracking_service=self.service,
+            profile_scans_in_progress=set(),
+            has_restricted_permission=Mock(return_value=True),
+        )
+
+        await PokéTwoNamingBot.profile_scan.callback(cog, ctx)
+
+        self.service.backfill_guild.assert_awaited_once()
+        self.assertIn("started", ctx.send.await_args_list[0].args[0])
+        self.assertIn("<#456>", ctx.send.await_args_list[1].args[0])
+        progress_text = status.edit.await_args_list[0].kwargs["content"]
+        self.assertIn("<#456>", progress_text)
+        self.assertIn("0/3", progress_text)
+        self.assertIn("42", progress_text)
+        self.assertIn("4", progress_text)
+        self.assertNotIn(self.guild.id, cog.profile_scans_in_progress)
+
+    async def test_profile_scan_does_not_start_a_duplicate(self):
+        self.service.backfill_guild = AsyncMock()
+        ctx = SimpleNamespace(guild=self.guild, send=AsyncMock())
+        cog = SimpleNamespace(
+            profile_tracking_service=self.service,
+            profile_scans_in_progress={self.guild.id},
+            has_restricted_permission=Mock(return_value=True),
+        )
+
+        await PokéTwoNamingBot.profile_scan.callback(cog, ctx)
+
+        self.service.backfill_guild.assert_not_awaited()
+        self.assertIn("already", ctx.send.await_args.args[0])
+
+    async def test_profile_scan_requires_restricted_permission(self):
+        self.service.backfill_guild = AsyncMock()
+        ctx = SimpleNamespace(guild=self.guild, send=AsyncMock())
+        cog = SimpleNamespace(
+            profile_tracking_service=self.service,
+            profile_scans_in_progress=set(),
+            has_restricted_permission=Mock(return_value=False),
+        )
+
+        await PokéTwoNamingBot.profile_scan.callback(cog, ctx)
+
+        self.service.backfill_guild.assert_not_awaited()
+        self.assertIn("permission", ctx.send.await_args.args[0])
+
+    async def test_new_catch_is_recorded_by_poketwo_message_listener(self):
+        catch = self.message(
+            400,
+            "Congratulations <@999>! You caught a Level 8 Pikachu (95.00%)!"
+            "\nThese colors seem unusual... ✨"
+            "\nThis pokémon has the Gigantamax Factor...",
+        )
+        cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
+        cog.bot = SimpleNamespace(user=SimpleNamespace(id=77))
+        cog.bot_state = {"guild_settings": {}}
+        cog.profile_tracking_service = self.service
+        cog.track_incense = Mock()
+        cog.maybe_pause_after_incense_purchase = AsyncMock()
+        cog.premium_tier = Mock(return_value=None)
+
+        await PokéTwoNamingBot.on_message(cog, catch)
+
+        stats = self.service.stats(123, 999)
+        self.assertEqual((stats.catches, stats.shiny_catches), (1, 1))
+        self.assertEqual((stats.gmax_catches, stats.high_iv_catches), (1, 1))
 
 
 if __name__ == "__main__":
