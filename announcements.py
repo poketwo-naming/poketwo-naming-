@@ -8,12 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-11-profile-layout"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-12-missingno-starboard"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Profile layout update**\n"
-    "• `v!profile` now displays a wider, shorter card without an embed frame\n"
-    "• The card shows the Box Shiny count alongside catch and IV statistics"
+    "**Vivillon starboard fix**\n"
+    "• MissingNo catches now use their dedicated post on the configured Vivillon starboard"
 )
 
 

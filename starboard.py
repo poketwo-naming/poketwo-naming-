@@ -392,10 +392,8 @@ class StarboardService:
     async def handle(self, message):
         if message.guild is None:
             return
-        catch = parse_catch(message)
-        missingno = None
-        if catch is None:
-            missingno = parse_missingno_catch(message)
+        missingno = parse_missingno_catch(message)
+        catch = None if missingno else parse_catch(message)
         if catch is None and missingno is None:
             return
         settings = (self.cog.bot_state.get("guild_settings", {})
