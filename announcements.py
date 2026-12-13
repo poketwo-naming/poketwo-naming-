@@ -8,11 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-12-missingno-starboard"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-13-backfill-channel"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Vivillon starboard fix**\n"
-    "• MissingNo catches now use their dedicated post on the configured Vivillon starboard"
+    "**Backfill update**\n"
+    "• Staff can use `v!backfill #channel` to resume importing profile history "
+    "from a chosen channel, while skipping previously completed channels"
 )
 
 

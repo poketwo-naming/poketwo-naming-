@@ -188,8 +188,8 @@ COMMAND_CATALOG = (
     ),
     (
         "Administration",
-        "v!backfill",
-        "Imports past profile catches and box rewards with scan progress. Restricted.",
+        "v!backfill [#channel]",
+        "Imports past profile catches and box rewards, optionally starting at a channel. Restricted.",
     ),
     (
         "General",
@@ -6213,7 +6213,7 @@ class PokéTwoNamingBot(commands.Cog):
         )
 
     @commands.command(name="backfill")
-    async def profile_scan(self, ctx):
+    async def profile_scan(self, ctx, *, channel: str = ""):
         """Import past profile history with progress updates."""
         if ctx.guild is None:
             await ctx.send("❌ Backfill can only be run inside a server.")
@@ -6221,6 +6221,33 @@ class PokéTwoNamingBot(commands.Cog):
         if not self.has_restricted_permission(ctx):
             await ctx.send("❌ You do not have permission to run a backfill.")
             return
+        start_channel = None
+        if channel.strip():
+            query = channel.strip()
+            match = re.fullmatch(r"(?:<#(\d+)>|(\d+))", query)
+            channels = {
+                item.id: item for item in (
+                    *ctx.guild.text_channels, *ctx.guild.threads
+                )
+            }
+            if match:
+                start_channel = channels.get(int(match.group(1) or match.group(2)))
+            else:
+                name = query.removeprefix("#").casefold()
+                matches = [
+                    item for item in channels.values()
+                    if item.name.casefold() == name
+                ]
+                if len(matches) > 1:
+                    await ctx.send("❌ Multiple channels have that name. Mention the channel instead.")
+                    return
+                start_channel = matches[0] if matches else None
+            if start_channel is None:
+                await ctx.send(
+                    "❌ Channel not found in this server. Use `v!backfill #channel` "
+                    "with a text channel or active thread."
+                )
+                return
         guild_id = ctx.guild.id
         if guild_id in self.profile_scans_in_progress:
             await ctx.send("A profile backfill is already running in this server.")
@@ -6229,8 +6256,9 @@ class PokéTwoNamingBot(commands.Cog):
         self.profile_scans_in_progress.add(guild_id)
         try:
             status = await ctx.send(
-                "🔄 Profile backfill started. Scanning accessible channels and "
-                "active threads; this may take a while."
+                "🔄 Profile backfill started"
+                + (f" from {start_channel.mention}" if start_channel else "")
+                + ". Scanning accessible channels and active threads; this may take a while."
             )
             latest_progress: BackfillProgress | None = None
 
@@ -6251,9 +6279,15 @@ class PokéTwoNamingBot(commands.Cog):
                         "Could not update profile backfill progress"
                     )
 
-            failed_channels = await self.profile_tracking_service.backfill_guild(
-                ctx.guild, on_progress=update_progress
-            )
+            if start_channel is None:
+                failed_channels = await self.profile_tracking_service.backfill_guild(
+                    ctx.guild, on_progress=update_progress
+                )
+            else:
+                failed_channels = await self.profile_tracking_service.backfill_guild(
+                    ctx.guild, on_progress=update_progress,
+                    start_channel_id=start_channel.id,
+                )
             if latest_progress is not None:
                 try:
                     await status.edit(content=(
@@ -6283,6 +6317,11 @@ class PokéTwoNamingBot(commands.Cog):
                 "Could not backfill profiles for server %s", guild_id
             )
             await ctx.send("❌ Profile backfill failed. Check the bot logs for details.")
+        except ValueError as error:
+            logging.getLogger(__name__).exception(
+                "Could not start profile backfill for server %s", guild_id
+            )
+            await ctx.send(f"❌ Profile backfill failed: {error}")
         finally:
             self.profile_scans_in_progress.discard(guild_id)
 

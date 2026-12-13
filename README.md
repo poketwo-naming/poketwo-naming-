@@ -46,6 +46,10 @@ after granting View Channel and Read Message History permissions. Deleted messag
 and inaccessible or archived threads cannot be imported. Unboxing IVs are
 recorded only when the reward message includes an IV percentage; the profile
 card displays only the Box Shiny count for unboxings.
+Use `v!backfill #channel` to start at that text channel or active thread and
+continue through subsequent channels in the scan order. Previously completed
+channels are skipped. If the bot restarted mid-channel, that channel is scanned
+from the beginning; already imported catches are not counted twice.
 
 `v!rafk` shows your current server's reserves. **FFA** releases your chosen
 reserves immediately: enter listed Pokémon names separated by commas, or enter
@@ -100,7 +104,7 @@ channel renames; errors are logged.
 |---------|-------|-------------|
 | `v!ping` | `v!ping` | Check bot status and latency |
 | `v!profile` | `v!profile` or `v!profile @member` | Show saved catch and shiny box statistics |
-| `v!backfill` | `v!backfill` | Import past profile history and show progress (restricted) |
+| `v!backfill` | `v!backfill` or `v!backfill #channel` | Import past profile history from the beginning or a selected channel (restricted) |
 | `v!tp` / `v!typeping` | `v!tp`, `v!tp water fire`, or `v!tp remove water fire` | Open the type-ping menu, enable types, or remove types |
 | `v!qp` / `v!questping` | `v!qp`, `v!qp kanto johto`, or `v!qp remove kanto johto` | Open the quest-ping menu, enable regions, or remove regions |
 | `/tp` | `/tp add:water fire` or `/tp remove:water fire` | Add or remove type pings using the slash command's options |

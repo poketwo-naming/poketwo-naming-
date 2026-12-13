@@ -208,6 +208,51 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.service.backfill_guild(guild), ["<#456>"])
         self.assertFalse(self.service.channel_scanned(123, 456))
 
+    async def test_backfill_starts_at_selected_channel_and_skips_completed(self):
+        catch = self.message(
+            300, "Congratulations <@999>! You caught a Level 22 Pikachu (50.00%)!"
+        )
+        self.service.record_message(catch)
+
+        class HistoryChannel:
+            def __init__(self, channel_id):
+                self.id = channel_id
+                self.mention = f"<#{channel_id}>"
+                self.calls = 0
+
+            def permissions_for(self, member):
+                return SimpleNamespace(view_channel=True, read_message_history=True)
+
+            async def history(self, *, limit, oldest_first):
+                self.calls += 1
+                yield catch
+
+        before, selected, completed, after = (
+            HistoryChannel(channel_id) for channel_id in (1, 2, 3, 4)
+        )
+        self.service.mark_channel_scanned(123, completed.id)
+        progress = AsyncMock()
+        guild = SimpleNamespace(
+            id=123, me=object(), text_channels=[before, selected, completed],
+            threads=[after],
+        )
+
+        self.assertEqual(await self.service.backfill_guild(
+            guild, progress, start_channel_id=selected.id
+        ), [])
+        self.assertEqual(
+            [before.calls, selected.calls, completed.calls, after.calls],
+            [0, 1, 0, 1],
+        )
+        self.assertEqual(self.service.stats(123, 999).catches, 1)
+        final = progress.await_args.args[0]
+        self.assertEqual((final.channels_done, final.channels_total), (3, 3))
+
+    async def test_backfill_rejects_unknown_start_channel(self):
+        guild = SimpleNamespace(id=123, text_channels=[], threads=[])
+        with self.assertRaisesRegex(ValueError, "starting channel"):
+            await self.service.backfill_guild(guild, start_channel_id=999)
+
     def test_profile_card_matches_reference_and_shows_statistics(self):
         self.service.record_message(self.message(
             900,
@@ -332,6 +377,43 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
 
         self.service.backfill_guild.assert_not_awaited()
         self.assertIn("already", ctx.send.await_args.args[0])
+
+    async def test_profile_scan_passes_selected_channel(self):
+        channel = SimpleNamespace(id=456, name="incense", mention="<#456>")
+        self.guild.text_channels = [channel]
+        self.guild.threads = []
+        self.service.backfill_guild = AsyncMock(return_value=[])
+        ctx = SimpleNamespace(
+            guild=self.guild, send=AsyncMock(return_value=SimpleNamespace(edit=AsyncMock()))
+        )
+        cog = SimpleNamespace(
+            profile_tracking_service=self.service,
+            profile_scans_in_progress=set(),
+            has_restricted_permission=Mock(return_value=True),
+        )
+
+        await PokéTwoNamingBot.profile_scan.callback(cog, ctx, channel="<#456>")
+
+        self.assertEqual(
+            self.service.backfill_guild.await_args.kwargs["start_channel_id"], 456
+        )
+        self.assertIn("<#456>", ctx.send.await_args_list[0].args[0])
+
+    async def test_profile_scan_rejects_invalid_channel_without_starting(self):
+        self.guild.text_channels = []
+        self.guild.threads = []
+        self.service.backfill_guild = AsyncMock()
+        ctx = SimpleNamespace(guild=self.guild, send=AsyncMock())
+        cog = SimpleNamespace(
+            profile_tracking_service=self.service,
+            profile_scans_in_progress=set(),
+            has_restricted_permission=Mock(return_value=True),
+        )
+
+        await PokéTwoNamingBot.profile_scan.callback(cog, ctx, channel="<#999>")
+
+        self.service.backfill_guild.assert_not_awaited()
+        self.assertIn("Channel not found", ctx.send.await_args.args[0])
 
     async def test_profile_scan_requires_restricted_permission(self):
         self.service.backfill_guild = AsyncMock()

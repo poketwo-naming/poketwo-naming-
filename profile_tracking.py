@@ -418,6 +418,8 @@ class ProfileTrackingService:
         self,
         guild,
         on_progress: Callable[[BackfillProgress], Awaitable[None]] | None = None,
+        *,
+        start_channel_id: int | None = None,
     ) -> list[str]:
         """Import readable text-channel and active-thread history once per channel."""
         failed_channels = []
@@ -426,6 +428,15 @@ class ProfileTrackingService:
                 *guild.text_channels, *getattr(guild, "threads", ())
             )}.values()
         )
+        if start_channel_id is not None:
+            start_index = next(
+                (index for index, channel in enumerate(channels)
+                 if channel.id == start_channel_id),
+                None,
+            )
+            if start_index is None:
+                raise ValueError("The starting channel is not available in this server.")
+            channels = channels[start_index:]
         channels_done = 0
         messages_scanned = 0
         catches_found = 0
