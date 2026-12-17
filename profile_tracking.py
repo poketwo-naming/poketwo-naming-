@@ -196,8 +196,17 @@ class ProfileTrackingService:
                     channel_id INTEGER NOT NULL,
                     PRIMARY KEY (guild_id, channel_id)
                 );
+                CREATE TABLE IF NOT EXISTS profile_migrations (
+                    name TEXT PRIMARY KEY
+                );
                 """
             )
+            migration = connection.execute(
+                "INSERT OR IGNORE INTO profile_migrations (name) VALUES (?)",
+                ("rescan_missingno_unknown_values",),
+            )
+            if migration.rowcount:
+                connection.execute("DELETE FROM scanned_channels")
 
     @staticmethod
     def _message_timestamp(message) -> str:
@@ -251,7 +260,8 @@ class ProfileTrackingService:
                     int(message.id),
                     int(user_id),
                     catch.pokemon,
-                    catch.level,
+                    # The existing schema requires a level; 0 means unknown.
+                    catch.level if catch.level is not None else 0,
                     iv,
                     catch.gender,
                     int(catch.shiny),

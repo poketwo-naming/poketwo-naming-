@@ -94,6 +94,43 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stats.highest_iv.pokemon, "Charizard")
         self.assertEqual(stats.highest_shiny_iv.iv, 92.47)
 
+    async def test_missingno_history_is_recovered_after_previous_scan(self):
+        catch = self.message(
+            103,
+            "Congratulations <@999>! You caught a Level ??? MissingNo. ? (???%)!",
+        )
+        existing_catch = self.message(
+            104,
+            "Congratulations <@999>! You caught a Level 22 Pikachu (50.00%)!",
+        )
+        self.service.record_message(existing_catch)
+
+        class HistoryChannel:
+            id = 456
+            mention = "<#456>"
+
+            def permissions_for(self, member):
+                return SimpleNamespace(view_channel=True, read_message_history=True)
+
+            async def history(self, *, limit, oldest_first):
+                yield catch
+                yield existing_catch
+
+        self.service.mark_channel_scanned(123, 456)
+        with self.service._connect() as connection:
+            connection.execute("DROP TABLE profile_migrations")
+        self.service = ProfileTrackingService(POKETWO_BOT_ID, self.service.database_file)
+        guild = SimpleNamespace(id=123, me=object(), text_channels=[HistoryChannel()])
+
+        self.assertEqual(await self.service.backfill_guild(guild), [])
+        self.assertEqual(await self.service.backfill_guild(guild), [])
+        stats = self.service.stats(123, 999)
+        self.assertEqual((stats.catches, stats.missingno_catches), (2, 1))
+        self.assertEqual((stats.low_iv_catches, stats.high_iv_catches), (0, 0))
+        self.assertEqual(stats.highest_iv.pokemon, "Pikachu")
+        self.service = ProfileTrackingService(POKETWO_BOT_ID, self.service.database_file)
+        self.assertTrue(self.service.channel_scanned(123, 456))
+
     def test_records_shiny_high_and_low_iv_box_rewards(self):
         command = self.message(
             200,

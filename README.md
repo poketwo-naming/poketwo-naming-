@@ -50,6 +50,8 @@ Use `v!backfill #channel` to start at that text channel or active thread and
 continue through subsequent channels in the scan order. Previously completed
 channels are skipped. If the bot restarted mid-channel, that channel is scanned
 from the beginning; already imported catches are not counted twice.
+After the MissingNo backfill fix, completed-channel markers are reset once;
+run `v!backfill` again to recover previously missed MissingNo catches.
 
 `v!rafk` shows your current server's reserves. **FFA** releases your chosen
 reserves immediately: enter listed Pokémon names separated by commas, or enter
