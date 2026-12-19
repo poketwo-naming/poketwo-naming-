@@ -8,14 +8,13 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-17-missingno-backfill"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-19-spawn-corrections"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**MissingNo backfill fix**\n"
-    "• MissingNo catches with unknown levels and IVs now count in profiles "
-    "and appear on the Vivillon starboard.\n"
-    "• Staff can run `v!backfill` again to recover previously missed catches; "
-    "completed-channel markers have been reset once."
+    "**Spawn and MissingNo fixes**\n"
+    "• MissingNo catches now use a more flexible confirmation parser so unknown "
+    "catches appear on the Vivillon starboard.\n"
+    "• Added reported-spawn corrections for Dipplin, Alolan Meowth, and Smoliv."
 )
 
 

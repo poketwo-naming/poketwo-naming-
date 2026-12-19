@@ -139,6 +139,15 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**Level:** ???", embed.description)
         self.assertIn("**IV:** ???", embed.description)
 
+    async def test_plain_username_unknown_missingno_catch_uses_missingno_post(self):
+        self.message.content = (
+            "Congratulations @Miss.infi! You caught a Level ??? MissingNo. ? (???%)!"
+        )
+        await self.service.handle(self.message)
+        self.channels[3].send.assert_awaited_once()
+        embed = self.channels[3].send.await_args.kwargs["embed"]
+        self.assertIn("MissingNo. Catch Detected", embed.title)
+
     def test_gender_emoji_and_nidoran_names(self):
         for suffix, name, gender in (
             (":male:", "Galarian Ponyta", "♂"),

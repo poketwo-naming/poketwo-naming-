@@ -29,6 +29,9 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 REPORTED_IMAGES = (
     ("venipede.png", "Venipede"),
     ("scyther.png", "Scyther"),
+    ("reported-dipplin.png", "Dipplin"),
+    ("reported-alolan-meowth.png", "Alolan Meowth"),
+    ("reported-smoliv.png", "Smoliv"),
     ("reported-smearguru.png", "Smearguru"),
     ("reported-venipede.png", "Venipede"),
     ("reported-salandit.png", "Salandit"),
@@ -37,6 +40,9 @@ REPORTED_IMAGES = (
     ("reported-luxray.png", "Luxray"),
 )
 REPORTED_PIXEL_IMAGES = (
+    "reported-dipplin.png",
+    "reported-alolan-meowth.png",
+    "reported-smoliv.png",
     "reported-smearguru.png",
     "reported-venipede.png",
     "reported-salandit.png",
@@ -103,6 +109,8 @@ def build_reported_references(recognizer):
                 image.resize((width, round(width * image.height / image.width)))
                 for width in (384, 320, 280, 256, 232)
             ]
+            variants += [variant.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                         for variant in variants]
             for variant in variants:
                 tensor = np.expand_dims(preprocess(variant), axis=0)
                 embedding = np.asarray(

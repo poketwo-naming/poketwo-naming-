@@ -193,16 +193,17 @@ def parse_missingno_catch(message) -> Catch | None:
     """Parse a Missingno catch from a Pokétwo confirmation message."""
     text = message_text(message)
     match = re.search(
-        r"Congratulations\s+<@!?(\d+)>!\s*You caught an?\s+Level\s+(\d+|\?{3})\s+"
+        r"Congratulations\s+(?:<@!?(\d+)>|@([^\s!]+))!?\s*"
+        r"You caught an?\s+Level\s+(\d+|\?{3})\s+"
         r"MissingNo\.?(?:\s+\?)?\s*\((?:IV:\s*)?(\d+(?:\.\d+)?|\?{3})%\)!",
         text, re.IGNORECASE,
     )
     if not match:
         return None
     return Catch(
-        match.group(1), "MissingNo. ?",
-        int(match.group(2)) if match.group(2).isdigit() else None,
-        match.group(3), "",
+        match.group(1) or match.group(2) or "", "MissingNo. ?",
+        int(match.group(3)) if match.group(3).isdigit() else None,
+        match.group(4), "",
         bool(re.search(r"these colors seem unusual", text, re.IGNORECASE)),
         False,
         None,

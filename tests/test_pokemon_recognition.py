@@ -297,6 +297,18 @@ class PokemonRecognitionTests(unittest.TestCase):
 
 
 class SpawnImageRecognitionTests(unittest.TestCase):
+    def test_reported_dipplin_alolan_meowth_and_smoliv_spawn_images(self):
+        source = Path(__file__).parent / "fixtures" / "spawns"
+        recognizer = PokemonImageRecognizer()
+        for filename, expected in (
+            ("reported-dipplin.png", "Dipplin"),
+            ("reported-alolan-meowth.png", "Alolan Meowth"),
+            ("reported-smoliv.png", "Smoliv"),
+        ):
+            with self.subTest(pokemon=expected), Image.open(source / filename) as image:
+                for variant in (image, ImageOps.mirror(image)):
+                    self.assertEqual(recognizer.recognize(variant)[0], expected)
+
     def test_reported_smearguru_and_venipede_proxy_images(self):
         source = Path(__file__).parent / "fixtures" / "spawns"
         recognizer = PokemonImageRecognizer()
