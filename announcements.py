@@ -8,13 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-19-spawn-corrections"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-19-missingno-attribution"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Spawn and MissingNo fixes**\n"
-    "• MissingNo catches now use a more flexible confirmation parser so unknown "
-    "catches appear on the Vivillon starboard.\n"
-    "• Added reported-spawn corrections for Dipplin, Alolan Meowth, and Smoliv."
+    "**MissingNo attribution fix**\n"
+    "• Unknown MissingNo catches with plain usernames no longer interrupt message "
+    "handling; unique member matches now count toward profiles and starboards."
 )
 
 

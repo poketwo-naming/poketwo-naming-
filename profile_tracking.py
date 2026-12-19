@@ -228,7 +228,12 @@ class ProfileTrackingService:
     def _record_catch(self, message, guild_id: int) -> bool:
         catch = parse_missingno_catch(message) or parse_catch(message)
         user_id = catch.user_id if catch is not None else None
-        if catch is None or user_id is None:
+        if catch is None or user_id is None or not str(user_id).isdecimal():
+            if catch is not None and user_id is not None:
+                logging.getLogger(__name__).warning(
+                    "Could not attribute catch message %s to a unique user",
+                    getattr(message, "id", "unknown"),
+                )
             return False
 
         try:

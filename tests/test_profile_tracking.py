@@ -94,6 +94,38 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stats.highest_iv.pokemon, "Charizard")
         self.assertEqual(stats.highest_shiny_iv.iv, 92.47)
 
+    def test_records_unknown_missingno_for_uniquely_matched_username(self):
+        self.guild.members = [
+            SimpleNamespace(
+                id=999,
+                name="Millie",
+                global_name="Millie",
+                display_name="Millie",
+            )
+        ]
+        catch = self.message(
+            105,
+            "Congratulations @Millie! You caught a Level ??? MissingNo. ? (???%)!",
+        )
+
+        self.assertTrue(self.service.record_message(catch))
+        stats = self.service.stats(123, 999)
+        self.assertEqual((stats.catches, stats.missingno_catches), (1, 1))
+
+    def test_ambiguous_username_missingno_does_not_raise_or_get_misattributed(self):
+        self.guild.members = [
+            SimpleNamespace(id=999, name="Millie", global_name=None, display_name="Millie"),
+            SimpleNamespace(id=1000, name="Other", global_name=None, display_name="Millie"),
+        ]
+        catch = self.message(
+            106,
+            "Congratulations @Millie! You caught a Level ??? MissingNo. ? (???%)!",
+        )
+
+        self.assertFalse(self.service.record_message(catch))
+        self.assertEqual(self.service.stats(123, 999).catches, 0)
+        self.assertEqual(self.service.stats(123, 1000).catches, 0)
+
     async def test_missingno_history_is_recovered_after_previous_scan(self):
         catch = self.message(
             103,

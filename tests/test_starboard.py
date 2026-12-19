@@ -147,6 +147,7 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
         self.channels[3].send.assert_awaited_once()
         embed = self.channels[3].send.await_args.kwargs["embed"]
         self.assertIn("MissingNo. Catch Detected", embed.title)
+        self.assertIn("**Caught By:** @Miss.infi", embed.description)
 
     def test_gender_emoji_and_nidoran_names(self):
         for suffix, name, gender in (

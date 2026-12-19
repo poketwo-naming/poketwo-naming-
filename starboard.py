@@ -200,8 +200,22 @@ def parse_missingno_catch(message) -> Catch | None:
     )
     if not match:
         return None
+    user_id = match.group(1)
+    if user_id is None:
+        username = match.group(2)
+        guild = getattr(message, "guild", None)
+        members = getattr(guild, "members", ()) if guild is not None else ()
+        matching_ids = {
+            str(member.id)
+            for member in members
+            if username.casefold() in {
+                str(getattr(member, attribute, "") or "").casefold()
+                for attribute in ("name", "global_name", "display_name")
+            }
+        }
+        user_id = next(iter(matching_ids)) if len(matching_ids) == 1 else username
     return Catch(
-        match.group(1) or match.group(2) or "", "MissingNo. ?",
+        user_id or "", "MissingNo. ?",
         int(match.group(3)) if match.group(3).isdigit() else None,
         match.group(4), "",
         bool(re.search(r"these colors seem unusual", text, re.IGNORECASE)),
@@ -328,8 +342,13 @@ class StarboardService:
                     chance = spawn["Chance"]
         gender = f" {catch.gender}" if catch.gender else ""
         if kind == "missingno":
+            caught_by = (
+                f"<@{catch.user_id}>"
+                if catch.user_id.isdecimal()
+                else f"@{catch.user_id}"
+            )
             description = (
-                f"**Caught By:** <@{catch.user_id}>\n**Pokémon:** {name}\n"
+                f"**Caught By:** {caught_by}\n**Pokémon:** {name}\n"
                 f"**Level:** {catch.level if catch.level is not None else '???'}\n"
                 f"**IV:** ???\n"
                 f"**Spawnrate:** {chance}"
