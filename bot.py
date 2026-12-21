@@ -7324,9 +7324,6 @@ class PokéTwoNamingBot(commands.Cog):
         if ctx.guild is None:
             await ctx.send("This command can only be used inside a server.")
             return
-        if not self.has_restricted_permission(ctx):
-            await ctx.send("❌ You do not have permission to start special reserves.")
-            return
         if not channel_input.strip():
             await ctx.send(
                 "Usage: `v!startspecial #channel` or "

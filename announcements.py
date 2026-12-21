@@ -12,7 +12,7 @@ UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-reserve-controls"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
     "**Special reserves and recognition fixes**\n"
-    "• Added `v!startspecial #channel` with 20 claim buttons for categories 1-5 "
+    "• Added member-accessible `v!startspecial #channel` with 20 claim buttons for categories 1-5 "
     "through 96-100.\n"
     "• Users can claim a category, then use `v!add <pokemon>` and "
     "`v!remove <pokemon>` for up to 5 Pokémon.\n"
