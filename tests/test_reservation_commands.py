@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import unittest
@@ -652,6 +653,41 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**1-5**", embed.description)
         self.assertIn("**96-100**", embed.description)
 
+    async def test_special_board_shows_claimants_and_pokemon(self):
+        self.cog.bot_state["special_reserve_claims"] = {
+            "123": {"1-5": "456", "6-10": "789"}
+        }
+        self.cog.bot_state["special_reserve_reserves"] = {
+            "123": {
+                "1-5": {"456": ["Pikachu", {"label": "all Meowth", "names": ["Meowth"]}]},
+                "6-10": {"789": ["Eevee"]},
+            }
+        }
+        embed = SpecialReserveClaimView(self.cog, 123).build_embed()
+        self.assertIn("<@456> — **Channel 1-5**\nPikachu, all Meowth", embed.description)
+        self.assertIn("<@789> — **Channel 6-10**\nEevee", embed.description)
+        self.assertIn("**11-15** — Open", embed.description)
+
+    async def test_special_list_does_not_change_regular_reserves_and_refreshes_board(self):
+        panel = SimpleNamespace(edit=AsyncMock())
+        channel = SimpleNamespace(fetch_message=AsyncMock(return_value=panel))
+        guild = SimpleNamespace(id=123, get_channel=lambda channel_id: channel)
+        self.cog.bot = SimpleNamespace(get_guild=lambda guild_id: guild)
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["special_reserve_panels"] = {"123": {"100": "777"}}
+        self.cog.class_names = {"pikachu": "Pikachu", "mew": "Mew"}
+        self.ctx.author = SimpleNamespace(id=456)
+        original_reserves = json.loads(json.dumps(self.cog.bot_state["reserves"]))
+
+        await self.cog.add_special_reserve(self.ctx, entry="Pikachu, Mew")
+        self.assertEqual(self.cog.bot_state["reserves"], original_reserves)
+        self.assertIn("Pikachu, Mew", panel.edit.await_args.kwargs["embed"].description)
+        await self.cog.remove_special_reserve(self.ctx, entry="Pikachu")
+        self.assertEqual(self.cog.bot_state["reserves"], original_reserves)
+        self.assertIn("Mew", panel.edit.await_args.kwargs["embed"].description)
+        self.assertNotIn("Pikachu", panel.edit.await_args.kwargs["embed"].description)
+
     async def test_start_special_resets_slots_and_uses_current_channel(self):
         old_panel = SimpleNamespace(edit=AsyncMock())
         old_release = SimpleNamespace(edit=AsyncMock())
@@ -682,10 +718,14 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**1-5** — Open", channel.send.await_args.kwargs["embed"].description)
         self.assertEqual(self.cog.bot_state["special_reserve_claims"]["123"], {})
         self.assertEqual(self.cog.bot_state["special_reserve_reserves"]["123"], {})
-        self.assertEqual(self.cog.reserve_user_ids(123, "Pikachu"), ["789"])
+        self.assertEqual(self.cog.reserve_user_ids(123, "Pikachu"), ["456", "789"])
         self.assertTrue(self.cog.bot_state["special_reserve_active"]["123"])
         self.assertEqual(self.cog.bot_state["special_reserve_messages"]["123"], ["300"])
         self.assertIsNone(old_panel.edit.await_args.kwargs["view"])
+        self.assertIn(
+            "<@456> — **Channel 1-5**\nPikachu",
+            old_panel.edit.await_args.kwargs["embed"].description,
+        )
         self.assertIsNone(old_release.edit.await_args.kwargs["view"])
 
     async def test_start_special_alias_uses_current_channel(self):
@@ -780,6 +820,29 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("1-5", self.cog.bot_state["special_reserve_claims"]["123"])
         self.assertIn("no longer active", interaction.response.send_message.await_args.args[0])
 
+    async def test_claim_waiting_for_end_cannot_restore_board_buttons(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_panels"] = {"123": {"100": "777"}}
+        panel = SimpleNamespace(edit=AsyncMock())
+        channel = SimpleNamespace(fetch_message=AsyncMock(return_value=panel))
+        guild = SimpleNamespace(id=123, get_channel=lambda channel_id: channel)
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=456),
+            message=SimpleNamespace(id=100),
+            response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock()),
+        )
+        lock = self.cog.special_reserve_locks.setdefault(123, asyncio.Lock())
+        async with lock:
+            claim = asyncio.create_task(SpecialReserveClaimView(self.cog, 123).claim(
+                interaction, "1-5"
+            ))
+            await asyncio.sleep(0)
+            await self.cog.close_special_reserve(guild)
+        await claim
+        interaction.response.edit_message.assert_not_awaited()
+        self.assertIn("no longer active", interaction.response.send_message.await_args.args[0])
+        self.assertIsNone(panel.edit.await_args.kwargs["view"])
+
     async def test_multiple_slots_expand_all_forms_and_remove_across_slots(self):
         self.configure_toxtricity_forms()
         self.cog.class_names.update({
@@ -845,7 +908,8 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(len(vivillon), 1)
         self.assertGreater(len(eevee), 1)
         for name in vivillon + eevee + ["Pikachu", "Diancie", "Cosmog"]:
-            self.assertIn("456", self.cog.reserve_user_ids(123, name), name)
+            self.assertIn(name, self.cog.special_reserve_names(123, "1-5", 456), name)
+        self.assertNotIn("456", self.cog.reserve_user_ids(123, "Diancie"))
 
         self.cog.bot_state = json.loads(json.dumps(self.cog.bot_state))
         await self.cog.show_reserve_list(self.ctx)
@@ -859,9 +923,9 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.cog.special_reserve_entries(123, "1-5", 456)), 5)
         await self.cog.remove_special_reserve(self.ctx, entry="all vivillon")
         for name in vivillon:
-            self.assertNotIn("456", self.cog.reserve_user_ids(123, name), name)
+            self.assertNotIn(name, self.cog.special_reserve_names(123, "1-5", 456), name)
         for name in eevee:
-            self.assertIn("456", self.cog.reserve_user_ids(123, name), name)
+            self.assertIn(name, self.cog.special_reserve_names(123, "1-5", 456), name)
 
     async def test_grouped_reserve_rejects_other_user_and_release_removes_all_forms(self):
         self.cog.class_names = {
@@ -874,6 +938,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.cog.bot_state["special_reserve_claims"] = {
             "123": {"1-5": "456", "6-10": "789"}
         }
+        self.cog.bot_state["reserves"]["123"]["Meowth"] = ["456"]
         self.ctx.author = SimpleNamespace(id=456)
         await self.cog.add_special_reserve(self.ctx, entry="all Meowth")
         self.ctx.author.id = 789
@@ -888,28 +953,30 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             response=SimpleNamespace(edit_message=AsyncMock(), send_message=AsyncMock()),
         )
         await ReleaseSpecialReserveView(self.cog, 123, "1-5", 456).release(interaction)
-        for name in ("Meowth", "Alolan Meowth", "Galarian Meowth"):
+        self.assertIn("456", self.cog.reserve_user_ids(123, "Meowth"))
+        for name in ("Alolan Meowth", "Galarian Meowth"):
             self.assertNotIn("456", self.cog.reserve_user_ids(123, name))
 
-    async def test_reset_removes_grouped_forms_but_end_keeps_them(self):
+    async def test_end_and_reset_do_not_change_existing_regular_reserves(self):
         self.cog.class_names = {
             name.casefold(): name for name in ("Meowth", "Alolan Meowth")
         }
         self.cog.pokemon_species = {"Meowth": 52, "Alolan Meowth": 52}
         self.cog.bot_state["special_reserve_active"] = {"123": True}
         self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["reserves"]["123"]["Meowth"] = ["456"]
         self.ctx.author = SimpleNamespace(id=456)
         await self.cog.add_special_reserve(self.ctx, entry="all Meowth")
         await self.cog.close_special_reserve(self.ctx.guild)
-        for name in ("Meowth", "Alolan Meowth"):
-            self.assertIn("456", self.cog.reserve_user_ids(123, name))
+        self.assertIn("456", self.cog.reserve_user_ids(123, "Meowth"))
+        self.assertNotIn("456", self.cog.reserve_user_ids(123, "Alolan Meowth"))
 
         self.cog.bot_state["special_reserve_active"] = {"123": True}
         self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
         await self.cog.add_special_reserve(self.ctx, entry="all Meowth")
-        await self.cog.close_special_reserve(self.ctx.guild, remove_reserves=True)
-        for name in ("Meowth", "Alolan Meowth"):
-            self.assertNotIn("456", self.cog.reserve_user_ids(123, name))
+        await self.cog.close_special_reserve(self.ctx.guild)
+        self.assertIn("456", self.cog.reserve_user_ids(123, "Meowth"))
+        self.assertNotIn("456", self.cog.reserve_user_ids(123, "Alolan Meowth"))
 
     async def test_grouped_release_save_failure_preserves_group_entry(self):
         self.cog.class_names = {
@@ -931,7 +998,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cog.special_reserve_entries(123, "1-5", 456), original)
         self.assertEqual(len(original), 1)
         for name in ("Meowth", "Alolan Meowth"):
-            self.assertIn("456", self.cog.reserve_user_ids(123, name))
+            self.assertNotIn("456", self.cog.reserve_user_ids(123, name))
 
     async def test_special_reserve_add_and_remove_limits_to_five(self):
         self.cog.bot_state["special_reserve_active"] = {"123": True}
@@ -943,6 +1010,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         }
         self.cog.pokemon_aliases = {}
         self.ctx.author = SimpleNamespace(id=456)
+        original_reserves = json.loads(json.dumps(self.cog.bot_state["reserves"]))
 
         await PokéTwoNamingBot.add_special_reserve(
             self.cog, cast(commands.Context, self.ctx),
@@ -952,14 +1020,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             self.cog.special_reserve_names(123, "1-5", 456),
             ["Pikachu", "Eevee", "Bulbasaur", "Charmander", "Squirtle"],
         )
-        for pokemon_name in (
-            "Pikachu",
-            "Eevee",
-            "Bulbasaur",
-            "Charmander",
-            "Squirtle",
-        ):
-            self.assertIn("456", self.cog.reserve_user_ids(123, pokemon_name))
+        self.assertEqual(self.cog.bot_state["reserves"], original_reserves)
 
         await PokéTwoNamingBot.add_special_reserve(
             self.cog, cast(commands.Context, self.ctx),
@@ -976,7 +1037,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             self.cog.special_reserve_names(123, "1-5", 456),
             ["Eevee", "Bulbasaur", "Charmander", "Squirtle"],
         )
-        self.assertNotIn("456", self.cog.reserve_user_ids(123, "Pikachu"))
+        self.assertEqual(self.cog.bot_state["reserves"], original_reserves)
 
     async def test_end_special_reserve_closes_claims_and_reserves(self):
         panel_message = SimpleNamespace(
@@ -1022,6 +1083,8 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cog.bot_state["reserves"]["123"]["Pikachu"], ["456"])
         panel_message.edit.assert_awaited_once()
         self.assertIsNone(panel_message.edit.await_args.kwargs["view"])
+        final_embed = panel_message.edit.await_args.kwargs["embed"]
+        self.assertIn("<@456> — **Channel 1-5**\nPikachu", final_embed.description)
         release_message.edit.assert_awaited_once()
         self.assertIsNone(release_message.edit.await_args.kwargs["view"])
 
@@ -1063,6 +1126,20 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         embed = self.ctx.send.await_args.kwargs["embed"]
         self.assertIn("**1-5** - <@456> - Pikachu, Eevee, Mew", embed.description)
         self.assertIn("**6-10** - <@789> - Charizard, Blastoise", embed.description)
+
+    async def test_member_reserve_list_excludes_list_only_pokemon(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["special_reserve_reserves"] = {
+            "123": {"1-5": {"456": ["Mew"]}}
+        }
+        member = SimpleNamespace(id=456, display_name="Test")
+        self.ctx.author = member
+        self.ctx.guild.get_member = lambda user_id: member if user_id == 456 else None
+        await self.cog.show_reserve_list(self.ctx, "<@456>")
+        description = self.ctx.send.await_args.kwargs["embed"].description
+        self.assertIn("Pikachu", description)
+        self.assertNotIn("Mew", description)
 
     def test_missingno_prediction_includes_reserve_ping(self):
         self.cog.bot_state["reserves"]["123"]["MissingNo"] = ["456"]

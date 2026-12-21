@@ -39,6 +39,7 @@ REPORTED_IMAGES = (
     ("reported-kubfu.png", "Kubfu"),
     ("reported-luxray.png", "Luxray"),
     ("reported-trevenant-new.png", "Trevenant"),
+    ("reported-herdier.png", "Herdier"),
 )
 REPORTED_PIXEL_IMAGES = (
     "reported-dipplin.png",
@@ -51,6 +52,7 @@ REPORTED_PIXEL_IMAGES = (
     "reported-kubfu.png",
     "reported-luxray.png",
     "reported-trevenant-new.png",
+    "reported-herdier.png",
 )
 DEFAULT_CLASSES = [
     "Alolan Geodude",

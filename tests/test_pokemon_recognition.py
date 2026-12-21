@@ -297,6 +297,23 @@ class PokemonRecognitionTests(unittest.TestCase):
 
 
 class SpawnImageRecognitionTests(unittest.TestCase):
+    def test_reported_herdier_is_not_furfrou_after_resize_or_jpeg(self):
+        source = Path(__file__).parent / "fixtures" / "spawns" / "reported-herdier.png"
+        recognizer = PokemonImageRecognizer()
+        with Image.open(source) as image:
+            for width in (232, 320, 384, 512, 600):
+                resized = image.resize((width, round(width * image.height / image.width)))
+                for variant in (resized, ImageOps.mirror(resized)):
+                    with self.subTest(width=width, mirrored=variant is not resized):
+                        self.assertEqual(recognizer.recognize(variant)[0], "Herdier")
+            for quality in (50, 70, 90):
+                with self.subTest(jpeg_quality=quality):
+                    buffer = BytesIO()
+                    image.save(buffer, format="JPEG", quality=quality)
+                    buffer.seek(0)
+                    with Image.open(buffer) as proxy:
+                        self.assertEqual(recognizer.recognize(proxy)[0], "Herdier")
+
     def test_reported_trevenant_spawn_image(self):
         source = Path(__file__).parent / "fixtures" / "spawns" / "reported-trevenant-new.png"
         if not source.exists():

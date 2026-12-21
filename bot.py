@@ -1342,9 +1342,6 @@ class ReleaseSpecialReserveView(discord.ui.View):
         entries = self.cog.special_reserve_entries(
             self.guild_id, self.category, self.user_id
         )
-        names = self.cog.special_reserve_names(
-            self.guild_id, self.category, self.user_id
-        )
         claims.pop(self.category, None)
         category_reserves = (
             self.cog.bot_state.setdefault("special_reserve_reserves", {})
@@ -1352,20 +1349,12 @@ class ReleaseSpecialReserveView(discord.ui.View):
             .setdefault(self.category, {})
         )
         category_reserves.pop(str(self.user_id), None)
-        for pokemon_name in names:
-            self.cog.remove_reserve_owner(
-                self.guild_id, pokemon_name, self.user_id
-            )
         try:
             self.cog.save_bot_state()
         except OSError:
             claims[self.category] = str(self.user_id)
             if entries:
                 category_reserves[str(self.user_id)] = entries
-            for pokemon_name in names:
-                self.cog.add_reserve_owner(
-                    self.guild_id, pokemon_name, self.user_id
-                )
             logging.getLogger(__name__).exception(
                 "Could not save special reserve release"
             )
@@ -1446,8 +1435,16 @@ class SpecialReserveClaimView(discord.ui.View):
         lines = []
         for category in SPECIAL_RESERVE_CATEGORIES:
             user_id = None if initially_open else claims.get(category)
-            suffix = f" — <@{user_id}>" if user_id is not None else " — Open"
-            lines.append(f"**{category}**{suffix}")
+            if user_id is None:
+                lines.append(f"**{category}** — Open")
+                continue
+            entries = self.cog.special_reserve_entries(
+                self.guild_id, category, int(user_id)
+            )
+            pokemon = ", ".join(
+                self.cog.special_reserve_entry_label(entry) for entry in entries
+            ) or "No Pokémon added"
+            lines.append(f"<@{user_id}> — **Channel {category}**\n{pokemon}")
         embed = discord.Embed(
             title="Special Reserve Categories",
             description="\n".join(lines),
@@ -1543,12 +1540,21 @@ class SpecialReserveClaimView(discord.ui.View):
                 ephemeral=True,
             )
             return
-        self.refresh_claim_buttons()
         if interaction.message is not None:
-            await interaction.response.edit_message(
-                embed=self.build_embed(),
-                view=self,
-            )
+            async with self.cog.special_reserve_locks.setdefault(
+                self.guild_id, asyncio.Lock()
+            ):
+                if not self.claim_is_current(interaction, category):
+                    await interaction.response.send_message(
+                        "❌ This special reserve board is no longer active.",
+                        ephemeral=True,
+                    )
+                    return
+                self.refresh_claim_buttons()
+                await interaction.response.edit_message(
+                    embed=self.build_embed(),
+                    view=self,
+                )
         if not self.claim_is_current(interaction, category):
             return
         reserves = (
@@ -7395,27 +7401,31 @@ class PokéTwoNamingBot(commands.Cog):
         )
 
     async def refresh_special_reserve_panels(self, guild_id: int) -> None:
-        """Refresh every special reserve panel for a guild after release."""
-        panels = (
-            self.bot_state.setdefault("special_reserve_panels", {})
-            .get(str(guild_id), {})
-        )
-        guild = self.bot.get_guild(guild_id)
-        if guild is None:
-            return
-        view = SpecialReserveClaimView(self, guild_id)
-        for message_id, channel_id in list(panels.items()):
-            channel = guild.get_channel(int(channel_id))
-            if channel is None:
-                continue
-            try:
-                message = await channel.fetch_message(int(message_id))
-                await message.edit(embed=view.build_embed(), view=view)
-            except discord.HTTPException:
-                logging.getLogger(__name__).exception(
-                    "Could not refresh special reserve panel %s",
-                    message_id,
-                )
+        """Refresh the special reserve board after its claims or list changes."""
+        async with self.special_reserve_locks.setdefault(guild_id, asyncio.Lock()):
+            panels = self.bot_state.get("special_reserve_panels", {}).get(
+                str(guild_id), {}
+            )
+            if not panels or not self.bot_state.get("special_reserve_active", {}).get(
+                str(guild_id), False
+            ):
+                return
+            guild = self.bot.get_guild(guild_id)
+            if guild is None:
+                return
+            view = SpecialReserveClaimView(self, guild_id)
+            for message_id, channel_id in list(panels.items()):
+                channel = guild.get_channel(int(channel_id))
+                if channel is None:
+                    continue
+                try:
+                    message = await channel.fetch_message(int(message_id))
+                    await message.edit(embed=view.build_embed(), view=view)
+                except discord.HTTPException:
+                    logging.getLogger(__name__).exception(
+                        "Could not refresh special reserve panel %s",
+                        message_id,
+                    )
 
     @commands.command(name="startspecial")
     async def startspecial_command(self, ctx, *, channel_input: str = ""):
@@ -7456,8 +7466,7 @@ class PokéTwoNamingBot(commands.Cog):
 
         try:
             await self.close_special_reserve(
-                ctx.guild, remove_reserves=True,
-                new_panel=(message.id, channel.id),
+                ctx.guild, new_panel=(message.id, channel.id),
             )
         except OSError:
             logging.getLogger(__name__).exception("Could not save special reserve reset")
@@ -7504,7 +7513,7 @@ class PokéTwoNamingBot(commands.Cog):
             await self.close_special_reserve(ctx.guild)
         await ctx.send("✅ Special reserve organization ended and all buttons removed.")
 
-    async def close_special_reserve(self, guild, *, remove_reserves=False, new_panel=None):
+    async def close_special_reserve(self, guild, *, new_panel=None):
         """Clear special reservations and disable the previous board's controls."""
         guild_id = guild.id
         guild_key = str(guild_id)
@@ -7518,23 +7527,6 @@ class PokéTwoNamingBot(commands.Cog):
             key: deepcopy(self.bot_state.get(key, {}).get(guild_key))
             for key in state_keys
         }
-        guild_reserves = (
-            self.bot_state.setdefault("special_reserve_reserves", {})
-            .setdefault(str(guild_id), {})
-        )
-        if remove_reserves:
-            for category_reservers in guild_reserves.values():
-                if not isinstance(category_reservers, dict):
-                    continue
-                for user_id, entries in list(category_reservers.items()):
-                    if not isinstance(entries, list):
-                        continue
-                    for entry in entries:
-                        for pokemon_name in self.special_reserve_entry_names(entry):
-                            self.remove_reserve_owner(
-                                guild_id, pokemon_name, int(user_id)
-                            )
-
         panels = (
             self.bot_state.setdefault("special_reserve_panels", {})
             .pop(str(guild_id), {})
@@ -7543,6 +7535,7 @@ class PokéTwoNamingBot(commands.Cog):
             self.bot_state.setdefault("special_reserve_release_messages", {})
             .pop(str(guild_id), {})
         )
+        final_embed = SpecialReserveClaimView(self, guild_id).build_embed()
         self.bot_state.setdefault("special_reserve_claims", {})[str(guild_id)] = {}
         self.bot_state.setdefault("special_reserve_reserves", {})[str(guild_id)] = {}
         self.bot_state.setdefault("special_reserve_active", {})[str(guild_id)] = False
@@ -7575,14 +7568,7 @@ class PokéTwoNamingBot(commands.Cog):
                 continue
             try:
                 message = await channel.fetch_message(int(message_id))
-                await message.edit(
-                    embed=discord.Embed(
-                        title="Special Reserve Organization Ended",
-                        description="This organization is closed. Buttons are disabled.",
-                        color=discord.Color.dark_gray(),
-                    ),
-                    view=None,
-                )
+                await message.edit(embed=final_embed, view=None)
             except discord.HTTPException:
                 logging.getLogger(__name__).exception(
                     "Could not end special reserve panel %s",
@@ -7789,10 +7775,8 @@ class PokéTwoNamingBot(commands.Cog):
                 guild_reserves.setdefault(category, {})[str(user_id)] = (
                     category_names + added
                 )
-                for item in added:
-                    for pokemon_name in self.special_reserve_entry_names(item):
-                        self.add_reserve_owner(ctx.guild.id, pokemon_name, user_id)
         self.save_bot_state()
+        await self.refresh_special_reserve_panels(ctx.guild.id)
         await ctx.send(
             f"✅ Added **{', '.join(self.special_reserve_entry_label(item) for item in resolved)}** "
             "to your special reserves."
@@ -7884,10 +7868,8 @@ class PokéTwoNamingBot(commands.Cog):
                 category_reserves[str(user_id)] = remaining
             else:
                 category_reserves.pop(str(user_id), None)
-        for item in removed:
-            for pokemon_name in self.special_reserve_entry_names(item):
-                self.remove_reserve_owner(ctx.guild.id, pokemon_name, user_id)
         self.save_bot_state()
+        await self.refresh_special_reserve_panels(ctx.guild.id)
         await ctx.send(
             f"✅ Removed **{', '.join(self.special_reserve_entry_label(item) for item in removed)}** "
             "from your special reserves."
@@ -8418,37 +8400,11 @@ class PokéTwoNamingBot(commands.Cog):
             str(ctx.guild.id),
             {},
         )
-        reserve_pairs = [
-            (
-                (pokemon_name, user_id)
-                for pokemon_name in guild_reserves
-                for user_id in self.reserve_user_ids(ctx.guild.id, pokemon_name)
-                if member is None or user_id == str(member.id)
-            )
-        ]
-        special_reserves = (
-            self.bot_state.setdefault("special_reserve_reserves", {})
-            .get(str(ctx.guild.id), {})
-        )
-        for category_reservers in special_reserves.values():
-            if not isinstance(category_reservers, dict):
-                continue
-            for user_id, names in category_reservers.items():
-                if member is not None and str(user_id) != str(member.id):
-                    continue
-                if not isinstance(names, list):
-                    continue
-                reserve_pairs.append(
-                    [
-                        (pokemon_name, str(user_id))
-                        for item in names
-                        for pokemon_name in self.special_reserve_entry_names(item)
-                    ]
-                )
         reserve_entries = {
-            pair
-            for reserve_group in reserve_pairs
-            for pair in reserve_group
+            (pokemon_name, user_id)
+            for pokemon_name in guild_reserves
+            for user_id in self.reserve_user_ids(ctx.guild.id, pokemon_name)
+            if member is None or user_id == str(member.id)
         }
         filtered = sorted(reserve_entries, key=lambda reserve: reserve[0].casefold())
         if not filtered:
