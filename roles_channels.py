@@ -194,6 +194,13 @@ class RolesChannelsSettingsView(discord.ui.LayoutView):
                 "channel",
                 "Reserve report channel",
             ),
+            (
+                "special_reserve_channel",
+                "Special Reserve Channel",
+                "Channel where users receive their claimed-slot reserve message.",
+                "channel",
+                "Special reserve channel",
+            ),
         ):
             selected_id = self.settings().get(key)
             destination = (

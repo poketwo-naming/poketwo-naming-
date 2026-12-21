@@ -137,7 +137,7 @@ class SettingsViewTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
 
-        self.assertEqual(len(page_one_selects), 6)
+        self.assertEqual(len(page_one_selects), 7)
         await view.next_page(self.interaction)
         self.assertEqual(view.page, 1)
         self.assertIsInstance(

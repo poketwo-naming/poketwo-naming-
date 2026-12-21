@@ -8,7 +8,7 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-reserves"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-reserve-controls"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
     "**Special reserves and recognition fixes**\n"
@@ -16,7 +16,8 @@ UPDATE_ANNOUNCEMENT = (
     "through 96-100.\n"
     "• Users can claim a category, then use `v!add <pokemon>` and "
     "`v!remove <pokemon>` for up to 5 Pokémon.\n"
-    "• Improved MissingNo catch detection and added reported Trevenant recognition."
+    "• Added a configurable claim-message channel, claimant-only Release buttons, "
+    "reserve-list syncing, and duplicate-Pokémon protection."
 )
 
 

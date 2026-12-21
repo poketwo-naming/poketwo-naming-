@@ -668,6 +668,14 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             self.cog.special_reserve_names(123, "1-5", 456),
             ["Pikachu", "Eevee", "Bulbasaur", "Charmander", "Squirtle"],
         )
+        for pokemon_name in (
+            "Pikachu",
+            "Eevee",
+            "Bulbasaur",
+            "Charmander",
+            "Squirtle",
+        ):
+            self.assertIn("456", self.cog.reserve_user_ids(123, pokemon_name))
 
         await PokéTwoNamingBot.add_special_reserve(
             self.cog, cast(commands.Context, self.ctx),
@@ -684,6 +692,25 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             self.cog.special_reserve_names(123, "1-5", 456),
             ["Eevee", "Bulbasaur", "Charmander", "Squirtle"],
         )
+        self.assertNotIn("456", self.cog.reserve_user_ids(123, "Pikachu"))
+
+    async def test_special_reserve_cannot_add_already_reserved_pokemon(self):
+        self.cog.bot_state["special_reserve_claims"] = {
+            "123": {"1-5": "456", "6-10": "789"}
+        }
+        self.cog.bot_state["special_reserve_reserves"] = {
+            "123": {"1-5": {"456": ["Pikachu"]}, "6-10": {"789": []}}
+        }
+        self.cog.class_names = {"pikachu": "Pikachu"}
+        self.cog.pokemon_aliases = {}
+        self.ctx.author = SimpleNamespace(id=789)
+
+        await PokéTwoNamingBot.add_special_reserve(
+            self.cog, cast(commands.Context, self.ctx),
+            entry="Pikachu",
+        )
+        response = self.ctx.send.await_args.args[0]
+        self.assertIn("already reserved", response)
 
     def test_missingno_prediction_includes_reserve_ping(self):
         self.cog.bot_state["reserves"]["123"]["MissingNo"] = ["456"]
