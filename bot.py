@@ -1437,7 +1437,9 @@ class SpecialReserveClaimView(discord.ui.View):
         for category in SPECIAL_RESERVE_CATEGORIES:
             user_id = None if initially_open else claims.get(category)
             if user_id is None:
-                lines.append(f"@user **{category}**\nno pokemon")
+                lines.append(
+                    f"<a:butterfliesred:1578010622140883058> @user **{category}**\nno pokemon"
+                )
                 continue
             entries = self.cog.special_reserve_entries(
                 self.guild_id, category, int(user_id)
@@ -1445,7 +1447,10 @@ class SpecialReserveClaimView(discord.ui.View):
             pokemon = ", ".join(
                 self.cog.special_reserve_entry_label(entry) for entry in entries
             ) or "no pokemon"
-            lines.append(f"<@{user_id}> **{category}**\n{pokemon}")
+            lines.append(
+                f"<a:butterfliesgreen:1578011016963297330> "
+                f"<@{user_id}> **{category}**\n{pokemon}"
+            )
         embed = discord.Embed(
             title="Special Reserve Categories",
             description="\n".join(lines),

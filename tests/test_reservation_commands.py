@@ -653,7 +653,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             embed.description,
             "\n".join(
-                f"@user **{start}-{start + 4}**\nno pokemon"
+                f"<a:butterfliesred:1578010622140883058> @user **{start}-{start + 4}**\nno pokemon"
                 for start in range(1, 101, 5)
             ),
         )
@@ -672,11 +672,11 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             embed.description,
             "\n".join([
-                "<@456> **1-5**\nPikachu, all Meowth",
-                "<@789> **6-10**\nEevee",
-                "<@999> **11-15**\nno pokemon",
+                "<a:butterfliesgreen:1578011016963297330> <@456> **1-5**\nPikachu, all Meowth",
+                "<a:butterfliesgreen:1578011016963297330> <@789> **6-10**\nEevee",
+                "<a:butterfliesgreen:1578011016963297330> <@999> **11-15**\nno pokemon",
                 *(
-                    f"@user **{start}-{start + 4}**\nno pokemon"
+                    f"<a:butterfliesred:1578010622140883058> @user **{start}-{start + 4}**\nno pokemon"
                     for start in range(16, 101, 5)
                 ),
             ]),
@@ -698,9 +698,17 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.on_ready()
 
         description = panel.edit.await_args.kwargs["embed"].description
-        self.assertTrue(description.startswith("<@456> **1-5**\nPikachu\n"))
-        self.assertIn("@user **6-10**\nno pokemon", description)
-        self.assertIn("@user **96-100**\nno pokemon", description)
+        self.assertTrue(description.startswith(
+            "<a:butterfliesgreen:1578011016963297330> <@456> **1-5**\nPikachu\n"
+        ))
+        self.assertIn(
+            "<a:butterfliesred:1578010622140883058> @user **6-10**\nno pokemon",
+            description,
+        )
+        self.assertIn(
+            "<a:butterfliesred:1578010622140883058> @user **96-100**\nno pokemon",
+            description,
+        )
         self.assertEqual(len(panel.edit.await_args.kwargs["view"].children), 20)
 
     async def test_special_list_does_not_change_regular_reserves_and_refreshes_board(self):
@@ -753,7 +761,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             channel.send.await_args.kwargs["embed"].description,
             "\n".join(
-                f"@user **{start}-{start + 4}**\nno pokemon"
+                f"<a:butterfliesred:1578010622140883058> @user **{start}-{start + 4}**\nno pokemon"
                 for start in range(1, 101, 5)
             ),
         )
@@ -1044,6 +1052,11 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             response=SimpleNamespace(edit_message=AsyncMock(), send_message=AsyncMock()),
         )
         await ReleaseSpecialReserveView(self.cog, 123, "1-5", 456).release(interaction)
+        self.cog.refresh_special_reserve_panels.assert_awaited_once_with(123)
+        self.assertIn(
+            "<a:butterfliesred:1578010622140883058> @user **1-5**\nno pokemon",
+            SpecialReserveClaimView(self.cog, 123).build_embed().description,
+        )
         self.assertIn("456", self.cog.reserve_user_ids(123, "Meowth"))
         for name in ("Alolan Meowth", "Galarian Meowth"):
             self.assertNotIn("456", self.cog.reserve_user_ids(123, name))

@@ -105,9 +105,10 @@ from the member's slots. `all Meowth` adds every recognized form but counts as
 one choice; remove the group with `v!remove all Meowth`. These commands only
 change the special list, not regular reserves. The board displays all slots,
 showing `@user` and `no pokemon` for unclaimed slots. Claimed slots show the
-member and their Pokémon. `v!end` removes the buttons but keeps the finished
-board visible. Existing regular reserves are not changed when the board is ended
-or reset.
+member and their Pokémon. Red butterflies mark unclaimed slots and green
+butterflies mark claimed slots. `v!end` removes the buttons but keeps the
+finished board visible. Existing regular reserves are not changed when the
+board is ended or reset.
 Vivillon starboard posts show the Gigantamax spawn rate when a rate is known,
 including on overlapping low- and high-IV posts. Other missing spawn rates
 are labelled unknown. The shiny board
