@@ -105,7 +105,9 @@ from the member's slots. `all Meowth` adds every recognized form but counts as
 one choice; remove the group with `v!remove all Meowth`. These commands only
 change the special list, not regular reserves. The board displays all slots,
 showing `@user` and `no pokemon` for unclaimed slots. Claimed slots show the
-member and their Pokémon. Red butterflies mark unclaimed slots and green
+member and their Pokémon. `v!list` shows the special organization, while
+`v!r list` shows your regular reserves (or another member's with `v!r list @user`).
+Red butterflies mark unclaimed slots and green
 butterflies mark claimed slots. `v!end` removes the buttons but keeps the
 finished board visible. Existing regular reserves are not changed when the
 board is ended or reset.
@@ -146,7 +148,7 @@ channel renames; errors are logged.
 | `v!r remove <pokemon,...|category> [@user]` | `v!r remove rare @user` | Remove Pokémon or all reserved members of a category (restricted) |
 | `v!r e <@user>` | Reply to a reserve list with `v!r e @user` | Confirm an exchange of the user's reserves to members in the list (restricted) |
 | `v!r search <pokemon\|category>` | `v!r search Pikachu` or `v!r search rare` | Show reservations; category results end with unreserved Pokémon |
-| `v!r list [@user]` | `v!r list @user` | List all server reserves or one member's reserves |
+| `v!r list [@user]` | `v!r list @user` | List your regular reserves or one member's reserves |
 | `v!reserve list [@user]` | `v!reserve list @user` | Long-form reserve list command |
 | `v!rafk` | `v!rafk` | Release your reserves or a category and request a staff-approved FFA announcement |
 | `v!r clear` | `v!r clear` | Confirm and clear all server reserves (restricted) |

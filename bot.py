@@ -7904,9 +7904,12 @@ class PokéTwoNamingBot(commands.Cog):
         await self.dispatch_reservations(ctx, entry)
 
     @commands.command(name="list")
-    async def special_or_reserve_list_command(self, ctx, *, member_input: str = ""):
-        """Show active special reserve slots or normal Pokémon reserves."""
-        await self.show_reserve_list(ctx, member_input)
+    async def special_list_command(self, ctx, *, entry: str = ""):
+        """Show the active special reserve organization."""
+        if entry.strip():
+            await ctx.send("Usage: `v!list`")
+            return
+        await self.show_special_reserve_list(ctx)
 
     async def dispatch_reservations(self, ctx, entry: str = ""):
         """Dispatch reserve/reservation actions from either command alias."""
@@ -8336,61 +8339,63 @@ class PokéTwoNamingBot(commands.Cog):
         view = FFAReserveView(self, ctx.guild.id, ctx.guild.name, ctx.author.id)
         await ctx.send(embed=view.build_embed(), view=view)
 
-    async def show_reserve_list(self, ctx, member_input: str = ""):
-        """Fresh server reserve list implementation."""
+    async def show_special_reserve_list(self, ctx):
+        """Show the special organization without mixing in regular reserves."""
         if ctx.guild is None:
-            await ctx.send("Reservations can only be viewed inside a server.")
+            await ctx.send("Special reserves can only be viewed inside a server.")
             return
-
         active_special = (
             self.bot_state.setdefault("special_reserve_active", {}).get(
                 str(ctx.guild.id), False
             )
         )
-        if active_special and not member_input.strip():
-            claims = (
-                self.bot_state.setdefault("special_reserve_claims", {})
-                .get(str(ctx.guild.id), {})
+        if not active_special:
+            await ctx.send("❌ There is no active special reserve organization.")
+            return
+        claims = (
+            self.bot_state.setdefault("special_reserve_claims", {})
+            .get(str(ctx.guild.id), {})
+        )
+        special_reserves = (
+            self.bot_state.setdefault("special_reserve_reserves", {})
+            .get(str(ctx.guild.id), {})
+        )
+        lines = []
+        for category in SPECIAL_RESERVE_CATEGORIES:
+            user_id = claims.get(category)
+            if user_id is None:
+                continue
+            names = special_reserves.get(category, {}).get(str(user_id), [])
+            if not isinstance(names, list):
+                names = []
+            names_text = (
+                ", ".join(self.special_reserve_entry_label(item) for item in names)
+                if names else "No Pokémon added"
             )
-            special_reserves = (
-                self.bot_state.setdefault("special_reserve_reserves", {})
-                .get(str(ctx.guild.id), {})
-            )
-            lines = []
-            for category in SPECIAL_RESERVE_CATEGORIES:
-                user_id = claims.get(category)
-                if user_id is None:
-                    continue
-                names = (
-                    special_reserves.get(category, {})
-                    .get(str(user_id), [])
-                )
-                if not isinstance(names, list):
-                    names = []
-                names_text = (
-                    ", ".join(self.special_reserve_entry_label(item) for item in names)
-                    if names else "No Pokémon added"
-                )
-                lines.append(
-                    f"**{category}** - <@{user_id}> - {names_text}"
-                )
-            description = (
-                "\n".join(lines)
-                if lines
-                else "No special reserve slots have been claimed."
-            )
-            embed = discord.Embed(
-                title="Special Reserve Organization",
-                description=description,
-                color=discord.Color.gold(),
-            )
-            await ctx.send(embed=embed)
+            lines.append(f"**{category}** - <@{user_id}> - {names_text}")
+        description = (
+            "\n".join(lines)
+            if lines
+            else "No special reserve slots have been claimed."
+        )
+        embed = discord.Embed(
+            title="Special Reserve Organization",
+            description=description,
+            color=discord.Color.gold(),
+        )
+        await ctx.send(embed=embed)
+
+    async def show_reserve_list(self, ctx, member_input: str = ""):
+        """Show the caller's or another member's regular reserves."""
+        if ctx.guild is None:
+            await ctx.send("Reservations can only be viewed inside a server.")
             return
 
-        member = None
+        member = ctx.author
         member_id = None
         member_text = member_input.strip()
         if member_text:
+            member = None
             mention_match = re.search(r"<@!?(\d+)>", member_text)
             if mention_match:
                 member_id = int(mention_match.group(1))

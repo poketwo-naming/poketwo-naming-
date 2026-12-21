@@ -1011,7 +1011,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("456", self.cog.reserve_user_ids(123, "Diancie"))
 
         self.cog.bot_state = json.loads(json.dumps(self.cog.bot_state))
-        await self.cog.show_reserve_list(self.ctx)
+        await self.cog.show_special_reserve_list(self.ctx)
         self.assertIn("all vivillon, all eevee, Pikachu, Diancie, Cosmog",
                       self.ctx.send.await_args.kwargs["embed"].description)
         await self.cog.add_special_reserve(self.ctx, entry="mew")
@@ -1223,7 +1223,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             }
         }
 
-        await PokéTwoNamingBot.show_reserve_list(
+        await PokéTwoNamingBot.show_special_reserve_list(
             self.cog, cast(commands.Context, self.ctx)
         )
 
@@ -1244,6 +1244,60 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         description = self.ctx.send.await_args.kwargs["embed"].description
         self.assertIn("Pikachu", description)
         self.assertNotIn("Mew", description)
+
+    async def test_reserve_list_commands_show_regular_reserves_during_special_org(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["special_reserve_reserves"] = {
+            "123": {"1-5": {"456": ["Mew"]}}
+        }
+        self.cog.bot_state["reserves"]["123"]["Charmander"] = ["789"]
+        author = SimpleNamespace(id=456, display_name="Author")
+        other = SimpleNamespace(id=789, display_name="Other")
+        self.ctx.author = author
+        self.ctx.guild.get_member = lambda user_id: {456: author, 789: other}.get(user_id)
+
+        for active in (True, False):
+            self.cog.bot_state["special_reserve_active"]["123"] = active
+            for command, content in (
+                (PokéTwoNamingBot.reservations, "v!r list"),
+                (PokéTwoNamingBot.reserve_command, "v!reserve list"),
+            ):
+                with self.subTest(active=active, content=content):
+                    self.ctx.message = SimpleNamespace(content=content, mentions=[])
+                    await command.callback(self.cog, self.ctx, entry="list")
+                    embed = self.ctx.send.await_args.kwargs["embed"]
+                    self.assertEqual(embed.title, "Author's Pokémon Reserves")
+                    self.assertIn("Pikachu", embed.description)
+                    self.assertIn("Eevee", embed.description)
+                    self.assertNotIn("Mew", embed.description)
+                    self.assertNotIn("Charmander", embed.description)
+                    self.assertNotIn("<@789>", embed.description)
+
+        self.cog.bot_state["special_reserve_active"]["123"] = True
+        self.ctx.message = SimpleNamespace(content="v!r list <@789>", mentions=[other])
+        await PokéTwoNamingBot.reservations.callback(self.cog, self.ctx, entry="list <@789>")
+        embed = self.ctx.send.await_args.kwargs["embed"]
+        self.assertEqual(embed.title, "Other's Pokémon Reserves")
+        self.assertIn("Charmander", embed.description)
+        self.assertIn("Pikachu", embed.description)
+        self.assertNotIn("Eevee", embed.description)
+
+    async def test_list_command_shows_only_special_org_and_never_regular_reserves(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["special_reserve_reserves"] = {
+            "123": {"1-5": {"456": ["Mew"]}}
+        }
+        await PokéTwoNamingBot.special_list_command.callback(self.cog, self.ctx)
+        embed = self.ctx.send.await_args.kwargs["embed"]
+        self.assertEqual(embed.title, "Special Reserve Organization")
+        self.assertIn("Mew", embed.description)
+        self.assertNotIn("Pikachu", embed.description)
+
+        self.cog.bot_state["special_reserve_active"]["123"] = False
+        await PokéTwoNamingBot.special_list_command.callback(self.cog, self.ctx)
+        self.assertIn("no active special reserve", self.ctx.send.await_args.args[0])
 
     def test_missingno_prediction_includes_reserve_ping(self):
         self.cog.bot_state["reserves"]["123"]["MissingNo"] = ["456"]

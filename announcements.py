@@ -8,11 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-board-butterflies"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-separate-reserve-lists"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Special board display update**\n"
-    "• Open slots now have red butterflies, and claimed slots have green butterflies."
+    "**Reserve list fix**\n"
+    "• `v!r list` shows regular reserves; `v!list` shows the special organization."
 )
 
 
