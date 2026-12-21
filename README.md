@@ -101,8 +101,9 @@ special reserve board in the selected or current channel. Starting a new board
 clears the previous board's claims and special reserves. Members can claim
 multiple slots, waiting 15 seconds between claims. `v!add Pikachu, Eevee` fills
 claimed slots in order (five Pokémon each); `v!remove Pikachu` removes a Pokémon
-from the member's slots. Use `all Meowth` to include recognized forms. `v!end`
-closes the board while keeping its Pokémon in regular reserves.
+from the member's slots. `all Meowth` reserves every recognized form but counts
+as one choice; remove the group with `v!remove all Meowth`. `v!end` closes the
+board while keeping its Pokémon in regular reserves.
 Vivillon starboard posts show the Gigantamax spawn rate when a rate is known,
 including on overlapping low- and high-IV posts. Other missing spawn rates
 are labelled unknown. The shiny board

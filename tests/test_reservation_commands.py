@@ -795,8 +795,8 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         )
         first = self.cog.special_reserve_names(123, "1-5", 456)
         second = self.cog.special_reserve_names(123, "6-10", 456)
-        self.assertEqual(len(first), 5)
-        self.assertEqual(len(second), 1)
+        self.assertEqual(len(first), 6)
+        self.assertEqual(len(second), 0)
         self.assertEqual(
             set(first + second),
             {"Pikachu", "Eevee", "Bulbasaur", "Charmander",
@@ -806,7 +806,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.cog.special_reserve_names(123, "1-5", 456)), 4)
         self.assertEqual(self.cog.special_reserve_names(123, "6-10", 456), [])
 
-    async def test_all_forms_includes_regional_and_rejects_overflow_without_partial_add(self):
+    async def test_all_forms_count_as_one_and_include_regional_forms(self):
         self.cog.class_names = {
             name.casefold(): name
             for name in ("Meowth", "Alolan Meowth", "Galarian Meowth", "Pikachu", "Eevee", "Mew")
@@ -818,13 +818,120 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
         self.ctx.author = SimpleNamespace(id=456)
         await self.cog.add_special_reserve(self.ctx, entry="Pikachu, Eevee, Mew, all Meowth")
-        self.assertEqual(self.cog.special_reserve_names(123, "1-5", 456), [])
-        self.assertIn("Max reserves", self.ctx.send.await_args.args[0])
-        await self.cog.add_special_reserve(self.ctx, entry="all Meowth")
         self.assertEqual(
             set(self.cog.special_reserve_names(123, "1-5", 456)),
-            {"Meowth", "Alolan Meowth", "Galarian Meowth"},
+            {"Pikachu", "Eevee", "Mew", "Meowth", "Alolan Meowth", "Galarian Meowth"},
         )
+        self.assertEqual(len(self.cog.bot_state["special_reserve_reserves"]["123"]["1-5"]["456"]), 4)
+
+    async def test_reported_five_choices_count_groups_once_and_reserve_all_forms(self):
+        with Path("pokemon_species.json").open(encoding="utf-8") as source:
+            self.cog.pokemon_species = json.load(source)
+        self.cog.class_names = {
+            name.casefold(): name for name in self.cog.pokemon_species
+        }
+        self.cog.pokemon_aliases = self.cog.load_pokemon_aliases()
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.ctx.author = SimpleNamespace(id=456)
+        vivillon = self.cog.resolve_pokemon_family("vivillon")
+        eevee = self.cog.resolve_pokemon_family("eevee")
+
+        await self.cog.add_special_reserve(
+            self.ctx, entry="all vivillon, all eevee, pikachu, diancie, cosmog"
+        )
+        entries = self.cog.special_reserve_entries(123, "1-5", 456)
+        self.assertEqual(len(entries), 5)
+        self.assertGreater(len(vivillon), 1)
+        self.assertGreater(len(eevee), 1)
+        for name in vivillon + eevee + ["Pikachu", "Diancie", "Cosmog"]:
+            self.assertIn("456", self.cog.reserve_user_ids(123, name), name)
+
+        self.cog.bot_state = json.loads(json.dumps(self.cog.bot_state))
+        await self.cog.show_reserve_list(self.ctx)
+        self.assertIn("all vivillon, all eevee, Pikachu, Diancie, Cosmog",
+                      self.ctx.send.await_args.kwargs["embed"].description)
+        await self.cog.add_special_reserve(self.ctx, entry="mew")
+        self.assertIn("Max reserves", self.ctx.send.await_args.args[0])
+
+        await self.cog.remove_special_reserve(self.ctx, entry=vivillon[0])
+        self.assertIn("v!remove all vivillon", self.ctx.send.await_args.args[0])
+        self.assertEqual(len(self.cog.special_reserve_entries(123, "1-5", 456)), 5)
+        await self.cog.remove_special_reserve(self.ctx, entry="all vivillon")
+        for name in vivillon:
+            self.assertNotIn("456", self.cog.reserve_user_ids(123, name), name)
+        for name in eevee:
+            self.assertIn("456", self.cog.reserve_user_ids(123, name), name)
+
+    async def test_grouped_reserve_rejects_other_user_and_release_removes_all_forms(self):
+        self.cog.class_names = {
+            name.casefold(): name for name in ("Meowth", "Alolan Meowth", "Galarian Meowth")
+        }
+        self.cog.pokemon_species = {
+            "Meowth": 52, "Alolan Meowth": 52, "Galarian Meowth": 52
+        }
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {
+            "123": {"1-5": "456", "6-10": "789"}
+        }
+        self.ctx.author = SimpleNamespace(id=456)
+        await self.cog.add_special_reserve(self.ctx, entry="all Meowth")
+        self.ctx.author.id = 789
+        await self.cog.add_special_reserve(self.ctx, entry="Alolan Meowth")
+        self.assertIn("already reserved", self.ctx.send.await_args.args[0])
+        self.assertEqual(self.cog.special_reserve_entries(123, "6-10", 789), [])
+
+        self.cog.bot_state["special_reserve_release_messages"] = {"123": {"200": {}}}
+        self.cog.refresh_special_reserve_panels = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=456), message=SimpleNamespace(id=200),
+            response=SimpleNamespace(edit_message=AsyncMock(), send_message=AsyncMock()),
+        )
+        await ReleaseSpecialReserveView(self.cog, 123, "1-5", 456).release(interaction)
+        for name in ("Meowth", "Alolan Meowth", "Galarian Meowth"):
+            self.assertNotIn("456", self.cog.reserve_user_ids(123, name))
+
+    async def test_reset_removes_grouped_forms_but_end_keeps_them(self):
+        self.cog.class_names = {
+            name.casefold(): name for name in ("Meowth", "Alolan Meowth")
+        }
+        self.cog.pokemon_species = {"Meowth": 52, "Alolan Meowth": 52}
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.ctx.author = SimpleNamespace(id=456)
+        await self.cog.add_special_reserve(self.ctx, entry="all Meowth")
+        await self.cog.close_special_reserve(self.ctx.guild)
+        for name in ("Meowth", "Alolan Meowth"):
+            self.assertIn("456", self.cog.reserve_user_ids(123, name))
+
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        await self.cog.add_special_reserve(self.ctx, entry="all Meowth")
+        await self.cog.close_special_reserve(self.ctx.guild, remove_reserves=True)
+        for name in ("Meowth", "Alolan Meowth"):
+            self.assertNotIn("456", self.cog.reserve_user_ids(123, name))
+
+    async def test_grouped_release_save_failure_preserves_group_entry(self):
+        self.cog.class_names = {
+            name.casefold(): name for name in ("Meowth", "Alolan Meowth")
+        }
+        self.cog.pokemon_species = {"Meowth": 52, "Alolan Meowth": 52}
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["special_reserve_release_messages"] = {"123": {"200": {}}}
+        self.ctx.author = SimpleNamespace(id=456)
+        await self.cog.add_special_reserve(self.ctx, entry="all Meowth")
+        original = self.cog.special_reserve_entries(123, "1-5", 456)
+        self.cog.save_bot_state = Mock(side_effect=OSError("disk full"))
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=456), message=SimpleNamespace(id=200),
+            response=SimpleNamespace(edit_message=AsyncMock(), send_message=AsyncMock()),
+        )
+        await ReleaseSpecialReserveView(self.cog, 123, "1-5", 456).release(interaction)
+        self.assertEqual(self.cog.special_reserve_entries(123, "1-5", 456), original)
+        self.assertEqual(len(original), 1)
+        for name in ("Meowth", "Alolan Meowth"):
+            self.assertIn("456", self.cog.reserve_user_ids(123, name))
 
     async def test_special_reserve_add_and_remove_limits_to_five(self):
         self.cog.bot_state["special_reserve_active"] = {"123": True}

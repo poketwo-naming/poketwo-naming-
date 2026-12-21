@@ -17,7 +17,7 @@ import re
 import sqlite3
 from time import perf_counter, time
 from types import CoroutineType
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from zipfile import ZIP_DEFLATED, ZipFile
 from zoneinfo import ZoneInfo
@@ -60,6 +60,16 @@ FFA_ANNOUNCEMENT_CHANNEL_ID = 1531481080618680556
 FFA_ROLE_ID = 1532824522120495296
 SPECIAL_RESERVE_CHANNEL_ID = 1533109548951535779
 SPECIAL_RESERVE_CLAIM_COOLDOWN = 15
+
+
+class SpecialReserveGroup(TypedDict):
+    label: str
+    names: list[str]
+
+
+SpecialReserveEntry = str | SpecialReserveGroup
+
+
 SPECIAL_RESERVE_CATEGORIES = tuple(
     f"{start}-{end}"
     for start, end in (
@@ -1329,6 +1339,9 @@ class ReleaseSpecialReserveView(discord.ui.View):
             )
             return
 
+        entries = self.cog.special_reserve_entries(
+            self.guild_id, self.category, self.user_id
+        )
         names = self.cog.special_reserve_names(
             self.guild_id, self.category, self.user_id
         )
@@ -1347,8 +1360,8 @@ class ReleaseSpecialReserveView(discord.ui.View):
             self.cog.save_bot_state()
         except OSError:
             claims[self.category] = str(self.user_id)
-            if names:
-                category_reserves[str(self.user_id)] = names
+            if entries:
+                category_reserves[str(self.user_id)] = entries
             for pokemon_name in names:
                 self.cog.add_reserve_owner(
                     self.guild_id, pokemon_name, self.user_id
@@ -7513,13 +7526,14 @@ class PokéTwoNamingBot(commands.Cog):
             for category_reservers in guild_reserves.values():
                 if not isinstance(category_reservers, dict):
                     continue
-                for user_id, names in list(category_reservers.items()):
-                    if not isinstance(names, list):
+                for user_id, entries in list(category_reservers.items()):
+                    if not isinstance(entries, list):
                         continue
-                    for pokemon_name in names:
-                        self.remove_reserve_owner(
-                            guild_id, str(pokemon_name), int(user_id)
-                        )
+                    for entry in entries:
+                        for pokemon_name in self.special_reserve_entry_names(entry):
+                            self.remove_reserve_owner(
+                                guild_id, pokemon_name, int(user_id)
+                            )
 
         panels = (
             self.bot_state.setdefault("special_reserve_panels", {})
@@ -7598,21 +7612,64 @@ class PokéTwoNamingBot(commands.Cog):
             if str(claims.get(category)) == str(user_id)
         ]
 
-    def special_reserve_names(
+    @staticmethod
+    def special_reserve_entry_names(entry: SpecialReserveEntry) -> list[str]:
+        if isinstance(entry, str):
+            return [entry]
+        return entry["names"]
+
+    @staticmethod
+    def special_reserve_entry_label(entry: SpecialReserveEntry) -> str:
+        return entry if isinstance(entry, str) else entry["label"]
+
+    def special_reserve_entries(
         self,
         guild_id: int,
         category: str,
         user_id: int,
-    ) -> list[str]:
-        names = (
+    ) -> list[SpecialReserveEntry]:
+        entries = (
             self.bot_state.setdefault("special_reserve_reserves", {})
             .get(str(guild_id), {})
             .get(category, {})
             .get(str(user_id), [])
         )
-        if not isinstance(names, list):
+        if not isinstance(entries, list):
             return []
-        return list(dict.fromkeys(str(name) for name in names))
+        return list(entries)
+
+    def special_reserve_names(
+        self, guild_id: int, category: str, user_id: int
+    ) -> list[str]:
+        return list(dict.fromkeys(
+            name
+            for entry in self.special_reserve_entries(guild_id, category, user_id)
+            for name in self.special_reserve_entry_names(entry)
+        ))
+
+    def resolve_special_reserve_entries(
+        self, entry: str
+    ) -> tuple[list[SpecialReserveEntry], list[str]]:
+        entries: list[SpecialReserveEntry] = []
+        unknown = []
+        for raw_term in entry.split(","):
+            term = raw_term.strip()
+            if not term:
+                continue
+            if term.casefold().startswith("all "):
+                name = term[4:].strip()
+                forms = self.resolve_pokemon_family(name)
+                if forms:
+                    entries.append({"label": f"all {name}", "names": forms})
+                else:
+                    unknown.append(name)
+            else:
+                name = self.resolve_pokemon_name(term)
+                if name:
+                    entries.append(name)
+                else:
+                    unknown.append(term)
+        return entries, unknown
 
     async def special_reserve_command(self, ctx, *, entry: str = ""):
         """Add Pokémon to the user's claimed special reserve category."""
@@ -7649,7 +7706,7 @@ class PokéTwoNamingBot(commands.Cog):
             await ctx.send("Usage: `v!add <pokemon>`")
             return
 
-        resolved, unknown = self.resolve_pokemon_list(entry)
+        resolved, unknown = self.resolve_special_reserve_entries(entry)
         if unknown:
             await ctx.send(
                 "❌ Unknown Pokémon: "
@@ -7658,28 +7715,54 @@ class PokéTwoNamingBot(commands.Cog):
             return
 
         current = {
-            category: self.special_reserve_names(ctx.guild.id, category, user_id)
+            category: self.special_reserve_entries(ctx.guild.id, category, user_id)
             for category in categories
         }
-        existing_names = {name for names in current.values() for name in names}
-        additions = [name for name in resolved if name not in existing_names]
+        existing_entries = [item for entries in current.values() for item in entries]
+        additions = []
+        for item in resolved:
+            names = set(self.special_reserve_entry_names(item))
+            overlapping = [
+                existing for existing in (*existing_entries, *additions)
+                if names.intersection(self.special_reserve_entry_names(existing))
+            ]
+            if any(
+                set(self.special_reserve_entry_names(existing)) == names
+                for existing in overlapping
+            ):
+                continue
+            if overlapping:
+                await ctx.send(
+                    "❌ This overlaps an existing special reserve. Remove it first: "
+                    + ", ".join(
+                        f"`{self.special_reserve_entry_label(existing)}`"
+                        for existing in overlapping
+                    )
+                )
+                return
+            additions.append(item)
         special_reserves = (
             self.bot_state.setdefault("special_reserve_reserves", {})
             .get(str(ctx.guild.id), {})
         )
         already_reserved = []
-        for pokemon_name in additions:
-            for _category, category_reservers in special_reserves.items():
-                if not isinstance(category_reservers, dict):
-                    continue
-                for owner_id, names in category_reservers.items():
-                    if (
-                        str(owner_id) != str(user_id)
-                        and isinstance(names, list)
-                        and pokemon_name in names
-                    ):
-                        already_reserved.append(pokemon_name)
-                        break
+        for item in additions:
+            for pokemon_name in self.special_reserve_entry_names(item):
+                for _category, category_reservers in special_reserves.items():
+                    if not isinstance(category_reservers, dict):
+                        continue
+                    for owner_id, other_entries in category_reservers.items():
+                        if (
+                            str(owner_id) == str(user_id)
+                            or not isinstance(other_entries, list)
+                        ):
+                            continue
+                        if any(
+                            pokemon_name in self.special_reserve_entry_names(other_entry)
+                            for other_entry in other_entries
+                        ):
+                            already_reserved.append(pokemon_name)
+                            break
         if already_reserved:
             await ctx.send(
                 "<@{0}>! **{1}** is already reserved by another member.".format(
@@ -7706,11 +7789,13 @@ class PokéTwoNamingBot(commands.Cog):
                 guild_reserves.setdefault(category, {})[str(user_id)] = (
                     category_names + added
                 )
-                for pokemon_name in added:
-                    self.add_reserve_owner(ctx.guild.id, pokemon_name, user_id)
+                for item in added:
+                    for pokemon_name in self.special_reserve_entry_names(item):
+                        self.add_reserve_owner(ctx.guild.id, pokemon_name, user_id)
         self.save_bot_state()
         await ctx.send(
-            f"✅ Added **{', '.join(resolved)}** to your special reserves."
+            f"✅ Added **{', '.join(self.special_reserve_entry_label(item) for item in resolved)}** "
+            "to your special reserves."
         )
 
     async def remove_special_reserve(self, ctx, *, entry: str):
@@ -7736,7 +7821,7 @@ class PokéTwoNamingBot(commands.Cog):
             await ctx.send("Usage: `v!remove <pokemon>`")
             return
 
-        resolved, unknown = self.resolve_pokemon_list(entry)
+        resolved, unknown = self.resolve_special_reserve_entries(entry)
         if unknown:
             await ctx.send(
                 "❌ Unknown Pokémon: "
@@ -7744,12 +7829,44 @@ class PokéTwoNamingBot(commands.Cog):
             )
             return
         current = {
-            category: self.special_reserve_names(ctx.guild.id, category, user_id)
+            category: self.special_reserve_entries(ctx.guild.id, category, user_id)
             for category in categories
         }
-        removed = [
-            name for name in resolved if any(name in values for values in current.values())
+        requested_names = {
+            name for item in resolved for name in self.special_reserve_entry_names(item)
+        }
+        requested_groups = [
+            set(self.special_reserve_entry_names(item))
+            for item in resolved if not isinstance(item, str)
         ]
+        requested_group_labels = {
+            self.special_reserve_entry_label(item).casefold()
+            for item in resolved if not isinstance(item, str)
+        }
+        removed = []
+        for entries in current.values():
+            for item in entries:
+                item_names = set(self.special_reserve_entry_names(item))
+                group_requested = (
+                    not isinstance(item, str)
+                    and (
+                        self.special_reserve_entry_label(item).casefold()
+                        in requested_group_labels
+                        or any(item_names.issubset(group) for group in requested_groups)
+                    )
+                )
+                if (
+                    not isinstance(item, str)
+                    and item_names.intersection(requested_names)
+                    and not group_requested
+                ):
+                    await ctx.send(
+                        "❌ To remove that form, remove the complete group with "
+                        f"`v!remove {self.special_reserve_entry_label(item)}`."
+                    )
+                    return
+                if item_names and (group_requested or item_names.issubset(requested_names)):
+                    removed.append(item)
         if not removed:
             await ctx.send("❌ None of those Pokémon are in your special reserves.")
             return
@@ -7759,19 +7876,21 @@ class PokéTwoNamingBot(commands.Cog):
             .setdefault(str(ctx.guild.id), {})
         )
         for category, category_names in current.items():
-            if not any(name in removed for name in category_names):
+            if not any(item in removed for item in category_names):
                 continue
             category_reserves = guild_reserves.setdefault(category, {})
-            remaining = [name for name in category_names if name not in removed]
+            remaining = [item for item in category_names if item not in removed]
             if remaining:
                 category_reserves[str(user_id)] = remaining
             else:
                 category_reserves.pop(str(user_id), None)
-        for pokemon_name in removed:
-            self.remove_reserve_owner(ctx.guild.id, pokemon_name, user_id)
+        for item in removed:
+            for pokemon_name in self.special_reserve_entry_names(item):
+                self.remove_reserve_owner(ctx.guild.id, pokemon_name, user_id)
         self.save_bot_state()
         await ctx.send(
-            f"✅ Removed **{', '.join(removed)}** from your special reserves."
+            f"✅ Removed **{', '.join(self.special_reserve_entry_label(item) for item in removed)}** "
+            "from your special reserves."
         )
 
     @commands.command(name="r")
@@ -8248,7 +8367,10 @@ class PokéTwoNamingBot(commands.Cog):
                 )
                 if not isinstance(names, list):
                     names = []
-                names_text = ", ".join(names) if names else "No Pokémon added"
+                names_text = (
+                    ", ".join(self.special_reserve_entry_label(item) for item in names)
+                    if names else "No Pokémon added"
+                )
                 lines.append(
                     f"**{category}** - <@{user_id}> - {names_text}"
                 )
@@ -8317,11 +8439,11 @@ class PokéTwoNamingBot(commands.Cog):
                 if not isinstance(names, list):
                     continue
                 reserve_pairs.append(
-                    (
-                        (str(pokemon_name), str(user_id))
-                        for pokemon_name in names
-                        if pokemon_name
-                    )
+                    [
+                        (pokemon_name, str(user_id))
+                        for item in names
+                        for pokemon_name in self.special_reserve_entry_names(item)
+                    ]
                 )
         reserve_entries = {
             pair

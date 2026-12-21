@@ -8,16 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-reserve-reset"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-all-count"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Special reserve update**\n"
-    "• Moved Special Reserve Channel to page 2 of Roles & Channels.\n"
-    "• `v!startspecial` and `v!start special` default to the current channel and "
-    "start a fresh board, clearing previous special reserves.\n"
-    "• Members can claim multiple slots with a 15-second cooldown; `v!add` and "
-    "`v!remove` support `all <pokemon>` and manage their slots automatically.\n"
-    "• `v!end` closes the board but keeps Pokémon in regular reserves."
+    "**Special reserve counting fix**\n"
+    "• `all <pokemon>` now counts as one choice while reserving every recognized form.\n"
+    "• Remove a form group using `v!remove all <pokemon>`."
 )
 
 
