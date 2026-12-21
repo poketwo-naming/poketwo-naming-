@@ -297,6 +297,15 @@ class PokemonRecognitionTests(unittest.TestCase):
 
 
 class SpawnImageRecognitionTests(unittest.TestCase):
+    def test_reported_trevenant_spawn_image(self):
+        source = Path(__file__).parent / "fixtures" / "spawns" / "reported-trevenant-new.png"
+        if not source.exists():
+            self.skipTest("Reported Trevenant spawn image is not available")
+        recognizer = PokemonImageRecognizer()
+        with Image.open(source) as image:
+            for variant in (image, image.resize((384, 240)), ImageOps.mirror(image)):
+                self.assertEqual(recognizer.recognize(variant)[0], "Trevenant")
+
     def test_reported_dipplin_alolan_meowth_and_smoliv_spawn_images(self):
         source = Path(__file__).parent / "fixtures" / "spawns"
         recognizer = PokemonImageRecognizer()

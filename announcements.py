@@ -8,12 +8,15 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-19-missingno-attribution"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-reserves"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**MissingNo attribution fix**\n"
-    "• Unknown MissingNo catches with plain usernames no longer interrupt message "
-    "handling; unique member matches now count toward profiles and starboards."
+    "**Special reserves and recognition fixes**\n"
+    "• Added `v!startspecial #channel` with 20 claim buttons for categories 1-5 "
+    "through 96-100.\n"
+    "• Users can claim a category, then use `v!add <pokemon>` and "
+    "`v!remove <pokemon>` for up to 5 Pokémon.\n"
+    "• Improved MissingNo catch detection and added reported Trevenant recognition."
 )
 
 

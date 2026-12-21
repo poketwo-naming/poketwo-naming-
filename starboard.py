@@ -193,9 +193,10 @@ def parse_missingno_catch(message) -> Catch | None:
     """Parse a Missingno catch from a Pokétwo confirmation message."""
     text = message_text(message)
     match = re.search(
-        r"Congratulations\s+(?:<@!?(\d+)>|@([^\s!]+))!?\s*"
-        r"You caught an?\s+Level\s+(\d+|\?{3})\s+"
-        r"MissingNo\.?(?:\s+\?)?\s*\((?:IV:\s*)?(\d+(?:\.\d+)?|\?{3})%\)!",
+        r"Congratulations\s+(?:<@!?(\d+)>|@([^\s!]+))!?\.?\s*"
+        r"You caught\s+(?:an?\s+)?Level\s+(\d+|\?{3})\s+"
+        r"Missing\s*No\.?(?:\s+\?)?\s*"
+        r"\(\s*(?:IV:\s*)?(\d+(?:\.\d+)?|\?{3})%\s*\)!?",
         text, re.IGNORECASE,
     )
     if not match:

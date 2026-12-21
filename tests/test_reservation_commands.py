@@ -15,6 +15,7 @@ from bot import (
     GrabReservesView,
     PokéTwoNamingBot,
     ReadyupView,
+    SpecialReserveClaimView,
 )
 
 
@@ -641,6 +642,48 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
                         self.cog.reserve_user_ids(123, name),
                         ["789"] if name in expected else [],
                     )
+
+    async def test_special_reserve_claim_view_has_twenty_categories(self):
+        view = SpecialReserveClaimView(self.cog, 123)
+        embed = view.build_embed()
+        self.assertEqual(len(view.children), 20)
+        self.assertIn("**1-5**", embed.description)
+        self.assertIn("**96-100**", embed.description)
+
+    async def test_special_reserve_add_and_remove_limits_to_five(self):
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["special_reserve_reserves"] = {"123": {"1-5": {"456": []}}}
+        self.cog.class_names = {
+            name.casefold(): name
+            for name in ("Pikachu", "Eevee", "Bulbasaur", "Charmander", "Squirtle", "Mew")
+        }
+        self.cog.pokemon_aliases = {}
+        self.ctx.author = SimpleNamespace(id=456)
+
+        await PokéTwoNamingBot.add_special_reserve(
+            self.cog, cast(commands.Context, self.ctx),
+            entry="Pikachu, Eevee, Bulbasaur, Charmander, Squirtle",
+        )
+        self.assertEqual(
+            self.cog.special_reserve_names(123, "1-5", 456),
+            ["Pikachu", "Eevee", "Bulbasaur", "Charmander", "Squirtle"],
+        )
+
+        await PokéTwoNamingBot.add_special_reserve(
+            self.cog, cast(commands.Context, self.ctx),
+            entry="Mew",
+        )
+        response = self.ctx.send.await_args.args[0]
+        self.assertIn("Max reserves", response)
+
+        await PokéTwoNamingBot.remove_special_reserve(
+            self.cog, cast(commands.Context, self.ctx),
+            entry="Pikachu, Mew",
+        )
+        self.assertEqual(
+            self.cog.special_reserve_names(123, "1-5", 456),
+            ["Eevee", "Bulbasaur", "Charmander", "Squirtle"],
+        )
 
     def test_missingno_prediction_includes_reserve_ping(self):
         self.cog.bot_state["reserves"]["123"]["MissingNo"] = ["456"]
