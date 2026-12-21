@@ -137,13 +137,29 @@ class SettingsViewTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
 
-        self.assertEqual(len(page_one_selects), 7)
+        self.assertEqual(len(page_one_selects), 6)
+        self.assertNotIn(
+            "special_reserve_channel", [select.key for select in page_one_selects]
+        )
         await view.next_page(self.interaction)
         self.assertEqual(view.page, 1)
         self.assertIsInstance(
             view.children[0].children[3].children[0],
             RolesChannelsSettingsView.DisabledNamingChannelSelect,
         )
+        select = next(
+            child.children[0]
+            for child in view.children[0].children
+            if isinstance(child, discord.ui.ActionRow)
+            and child.children
+            and isinstance(child.children[0], RolesChannelsSettingsView.ChannelSelect)
+            and child.children[0].key == "special_reserve_channel"
+        )
+        self.interaction.user.guild_permissions = SimpleNamespace(manage_guild=True)
+        select._values = [SimpleNamespace(id=456)]
+        await select.callback(self.interaction)
+        self.assertEqual(view.settings()["special_reserve_channel"], 456)
+        self.assertEqual(view.page, 1)
 
     async def test_disabled_naming_channel_selection_saves_multiple_channels(self):
         interaction = SimpleNamespace(

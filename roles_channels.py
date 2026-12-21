@@ -129,6 +129,7 @@ class RolesChannelsSettingsView(discord.ui.LayoutView):
             row = discord.ui.ActionRow()
             row.add_item(self.DisabledNamingChannelSelect(self))
             container.add_item(row)
+            self.add_single_settings(container, special_reserve=True)
 
         row = discord.ui.ActionRow()
         if self.page == 0:
@@ -149,7 +150,7 @@ class RolesChannelsSettingsView(discord.ui.LayoutView):
         container.add_item(row)
         self.add_item(container)
 
-    def add_single_settings(self, container):
+    def add_single_settings(self, container, *, special_reserve=False):
         for key, label, description, kind, select_label in (
             (
                 "missingno_role",
@@ -202,6 +203,8 @@ class RolesChannelsSettingsView(discord.ui.LayoutView):
                 "Special reserve channel",
             ),
         ):
+            if (key == "special_reserve_channel") != special_reserve:
+                continue
             selected_id = self.settings().get(key)
             destination = (
                 f"<@&{selected_id}>"

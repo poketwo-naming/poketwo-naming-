@@ -8,17 +8,16 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-reserve-list"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-reserve-reset"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Special reserves and recognition fixes**\n"
-    "• Added member-accessible `v!startspecial #channel` with 20 claim buttons for categories 1-5 "
-    "through 96-100.\n"
-    "• Users can claim a category, then use `v!add <pokemon>` and "
-    "`v!remove <pokemon>` for up to 5 Pokémon.\n"
-    "• Added a configurable claim-message channel, claimant-only Release buttons, "
-    "reserve-list syncing, duplicate-Pokémon protection, `v!end` organization closure, "
-    "and category-first `v!list` output."
+    "**Special reserve update**\n"
+    "• Moved Special Reserve Channel to page 2 of Roles & Channels.\n"
+    "• `v!startspecial` and `v!start special` default to the current channel and "
+    "start a fresh board, clearing previous special reserves.\n"
+    "• Members can claim multiple slots with a 15-second cooldown; `v!add` and "
+    "`v!remove` support `all <pokemon>` and manage their slots automatically.\n"
+    "• `v!end` closes the board but keeps Pokémon in regular reserves."
 )
 
 

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Protocol, cast
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 from discord.ext import commands
@@ -64,6 +64,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             },
         }
         self.cog.class_names = {"pikachu": "Pikachu"}
+        self.cog.special_reserve_locks = {}
         self.cog.pokemon_aliases = {}
         self.cog.has_restricted_permission = lambda ctx: True
         self.cog.save_bot_state = lambda: None
@@ -651,6 +652,180 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**1-5**", embed.description)
         self.assertIn("**96-100**", embed.description)
 
+    async def test_start_special_resets_slots_and_uses_current_channel(self):
+        old_panel = SimpleNamespace(edit=AsyncMock())
+        old_release = SimpleNamespace(edit=AsyncMock())
+        channel = SimpleNamespace(
+            id=777, mention="<#777>", send=AsyncMock(return_value=SimpleNamespace(id=300)),
+            fetch_message=AsyncMock(side_effect=lambda message_id: (
+                old_panel if message_id == 100 else old_release
+            )),
+        )
+        self.ctx.channel = channel
+        self.ctx.message = SimpleNamespace(channel_mentions=[])
+        self.ctx.guild.get_channel = lambda channel_id: channel
+        self.cog.bot_state.update({
+            "special_reserve_active": {"123": True},
+            "special_reserve_claims": {"123": {"1-5": "456"}},
+            "special_reserve_reserves": {"123": {"1-5": {"456": ["Pikachu"]}}},
+            "special_reserve_panels": {"123": {"100": "777"}},
+            "special_reserve_messages": {"123": ["100"]},
+            "special_reserve_release_messages": {
+                "123": {"200": {"channel_id": "777", "category": "1-5", "user_id": "456"}}
+            },
+        })
+
+        await PokéTwoNamingBot.startspecial_command(self.cog, self.ctx)
+
+        new_view = channel.send.await_args.kwargs["view"]
+        self.assertTrue(all(not button.disabled for button in new_view.children))
+        self.assertIn("**1-5** — Open", channel.send.await_args.kwargs["embed"].description)
+        self.assertEqual(self.cog.bot_state["special_reserve_claims"]["123"], {})
+        self.assertEqual(self.cog.bot_state["special_reserve_reserves"]["123"], {})
+        self.assertEqual(self.cog.reserve_user_ids(123, "Pikachu"), ["789"])
+        self.assertTrue(self.cog.bot_state["special_reserve_active"]["123"])
+        self.assertEqual(self.cog.bot_state["special_reserve_messages"]["123"], ["300"])
+        self.assertIsNone(old_panel.edit.await_args.kwargs["view"])
+        self.assertIsNone(old_release.edit.await_args.kwargs["view"])
+
+    async def test_start_special_alias_uses_current_channel(self):
+        channel = SimpleNamespace(
+            id=777, mention="<#777>", send=AsyncMock(return_value=SimpleNamespace(id=300))
+        )
+        self.ctx.channel = channel
+        self.ctx.message = SimpleNamespace(channel_mentions=[])
+        self.ctx.guild.get_channel = lambda channel_id: channel
+        await PokéTwoNamingBot.start_special_alias(self.cog, self.ctx, entry="special")
+        channel.send.assert_awaited_once()
+        self.assertTrue(self.cog.bot_state["special_reserve_active"]["123"])
+
+    async def test_failed_new_panel_does_not_clear_existing_reserves(self):
+        channel = SimpleNamespace(
+            id=777, mention="<#777>",
+            send=AsyncMock(side_effect=discord.Forbidden(
+                SimpleNamespace(status=403, reason="Forbidden"), "Forbidden"
+            )),
+        )
+        self.ctx.channel = channel
+        self.ctx.message = SimpleNamespace(channel_mentions=[])
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["special_reserve_reserves"] = {
+            "123": {"1-5": {"456": ["Pikachu"]}}
+        }
+        await PokéTwoNamingBot.startspecial_command(self.cog, self.ctx)
+        self.assertEqual(self.cog.bot_state["special_reserve_claims"]["123"], {"1-5": "456"})
+        self.assertEqual(self.cog.reserve_user_ids(123, "Pikachu"), ["456", "789"])
+        self.assertTrue(self.cog.bot_state["special_reserve_active"]["123"])
+
+    async def test_failed_reset_save_restores_old_board_and_reserves(self):
+        new_message = SimpleNamespace(id=300, delete=AsyncMock())
+        channel = SimpleNamespace(
+            id=777, mention="<#777>", send=AsyncMock(return_value=new_message)
+        )
+        self.ctx.channel = channel
+        self.ctx.message = SimpleNamespace(channel_mentions=[])
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["special_reserve_reserves"] = {
+            "123": {"1-5": {"456": ["Pikachu"]}}
+        }
+        self.cog.save_bot_state = Mock(side_effect=OSError("disk full"))
+        await PokéTwoNamingBot.startspecial_command(self.cog, self.ctx)
+        self.assertEqual(self.cog.bot_state["special_reserve_claims"]["123"], {"1-5": "456"})
+        self.assertEqual(self.cog.reserve_user_ids(123, "Pikachu"), ["456", "789"])
+        self.assertTrue(self.cog.bot_state["special_reserve_active"]["123"])
+        new_message.delete.assert_awaited_once()
+
+    async def test_special_claims_allow_multiple_slots_with_per_user_cooldown(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_panels"] = {"123": {"100": "777"}}
+        destination = SimpleNamespace(id=777, send=AsyncMock(side_effect=[
+            SimpleNamespace(id=201), SimpleNamespace(id=202), SimpleNamespace(id=203)
+        ]))
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=456),
+            message=SimpleNamespace(id=100),
+            guild=SimpleNamespace(get_channel=lambda channel_id: None),
+            channel=destination,
+            response=SimpleNamespace(edit_message=AsyncMock(), send_message=AsyncMock()),
+        )
+        view = SpecialReserveClaimView(self.cog, 123)
+        with patch("bot.time", return_value=100):
+            await view.claim(interaction, "1-5")
+        with patch("bot.time", return_value=114):
+            await view.claim(interaction, "6-10")
+        self.assertNotIn("6-10", self.cog.bot_state["special_reserve_claims"]["123"])
+        self.assertIn("1 seconds", interaction.response.send_message.await_args.args[0])
+        interaction.user = SimpleNamespace(id=789)
+        with patch("bot.time", return_value=114):
+            await view.claim(interaction, "11-15")
+        interaction.user = SimpleNamespace(id=456)
+        with patch("bot.time", return_value=115):
+            await view.claim(interaction, "6-10")
+        self.assertEqual(
+            self.cog.bot_state["special_reserve_claims"]["123"],
+            {"1-5": "456", "11-15": "789", "6-10": "456"},
+        )
+
+    async def test_claim_from_old_panel_cannot_affect_new_board(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_panels"] = {"123": {"300": "777"}}
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=456),
+            message=SimpleNamespace(id=100),
+            response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock()),
+        )
+        await SpecialReserveClaimView(self.cog, 123).claim(interaction, "1-5")
+        self.assertNotIn("1-5", self.cog.bot_state["special_reserve_claims"]["123"])
+        self.assertIn("no longer active", interaction.response.send_message.await_args.args[0])
+
+    async def test_multiple_slots_expand_all_forms_and_remove_across_slots(self):
+        self.configure_toxtricity_forms()
+        self.cog.class_names.update({
+            name.casefold(): name for name in ("Pikachu", "Eevee", "Bulbasaur", "Charmander")
+        })
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {
+            "123": {"1-5": "456", "6-10": "456"}
+        }
+        self.ctx.author = SimpleNamespace(id=456)
+        await self.cog.add_special_reserve(
+            self.ctx, entry="Pikachu, Eevee, Bulbasaur, Charmander, all toxtricity"
+        )
+        first = self.cog.special_reserve_names(123, "1-5", 456)
+        second = self.cog.special_reserve_names(123, "6-10", 456)
+        self.assertEqual(len(first), 5)
+        self.assertEqual(len(second), 1)
+        self.assertEqual(
+            set(first + second),
+            {"Pikachu", "Eevee", "Bulbasaur", "Charmander",
+             "Amped Toxtricity", "Low Key Toxtricity"},
+        )
+        await self.cog.remove_special_reserve(self.ctx, entry="all toxtricity")
+        self.assertEqual(len(self.cog.special_reserve_names(123, "1-5", 456)), 4)
+        self.assertEqual(self.cog.special_reserve_names(123, "6-10", 456), [])
+
+    async def test_all_forms_includes_regional_and_rejects_overflow_without_partial_add(self):
+        self.cog.class_names = {
+            name.casefold(): name
+            for name in ("Meowth", "Alolan Meowth", "Galarian Meowth", "Pikachu", "Eevee", "Mew")
+        }
+        self.cog.pokemon_species = {
+            "Meowth": 52, "Alolan Meowth": 52, "Galarian Meowth": 52
+        }
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.ctx.author = SimpleNamespace(id=456)
+        await self.cog.add_special_reserve(self.ctx, entry="Pikachu, Eevee, Mew, all Meowth")
+        self.assertEqual(self.cog.special_reserve_names(123, "1-5", 456), [])
+        self.assertIn("Max reserves", self.ctx.send.await_args.args[0])
+        await self.cog.add_special_reserve(self.ctx, entry="all Meowth")
+        self.assertEqual(
+            set(self.cog.special_reserve_names(123, "1-5", 456)),
+            {"Meowth", "Alolan Meowth", "Galarian Meowth"},
+        )
+
     async def test_special_reserve_add_and_remove_limits_to_five(self):
         self.cog.bot_state["special_reserve_active"] = {"123": True}
         self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
@@ -737,7 +912,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             self.cog.bot_state["special_reserve_reserves"]["123"], {}
         )
-        self.assertNotIn("Pikachu", self.cog.bot_state["reserves"]["123"])
+        self.assertEqual(self.cog.bot_state["reserves"]["123"]["Pikachu"], ["456"])
         panel_message.edit.assert_awaited_once()
         self.assertIsNone(panel_message.edit.await_args.kwargs["view"])
         release_message.edit.assert_awaited_once()
