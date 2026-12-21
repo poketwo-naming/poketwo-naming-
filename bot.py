@@ -7681,6 +7681,11 @@ class PokéTwoNamingBot(commands.Cog):
         """Long-form reservation command dispatcher."""
         await self.dispatch_reservations(ctx, entry)
 
+    @commands.command(name="list")
+    async def special_or_reserve_list_command(self, ctx, *, member_input: str = ""):
+        """Show active special reserve slots or normal Pokémon reserves."""
+        await self.show_reserve_list(ctx, member_input)
+
     async def dispatch_reservations(self, ctx, entry: str = ""):
         """Dispatch reserve/reservation actions from either command alias."""
         raw_entry = re.sub(
@@ -8113,6 +8118,48 @@ class PokéTwoNamingBot(commands.Cog):
         """Fresh server reserve list implementation."""
         if ctx.guild is None:
             await ctx.send("Reservations can only be viewed inside a server.")
+            return
+
+        active_special = (
+            self.bot_state.setdefault("special_reserve_active", {}).get(
+                str(ctx.guild.id), False
+            )
+        )
+        if active_special and not member_input.strip():
+            claims = (
+                self.bot_state.setdefault("special_reserve_claims", {})
+                .get(str(ctx.guild.id), {})
+            )
+            special_reserves = (
+                self.bot_state.setdefault("special_reserve_reserves", {})
+                .get(str(ctx.guild.id), {})
+            )
+            lines = []
+            for category in SPECIAL_RESERVE_CATEGORIES:
+                user_id = claims.get(category)
+                if user_id is None:
+                    continue
+                names = (
+                    special_reserves.get(category, {})
+                    .get(str(user_id), [])
+                )
+                if not isinstance(names, list):
+                    names = []
+                names_text = ", ".join(names) if names else "No Pokémon added"
+                lines.append(
+                    f"**{category}** - <@{user_id}> - {names_text}"
+                )
+            description = (
+                "\n".join(lines)
+                if lines
+                else "No special reserve slots have been claimed."
+            )
+            embed = discord.Embed(
+                title="Special Reserve Organization",
+                description=description,
+                color=discord.Color.gold(),
+            )
+            await ctx.send(embed=embed)
             return
 
         member = None

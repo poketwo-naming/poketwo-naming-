@@ -762,6 +762,26 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         response = self.ctx.send.await_args.args[0]
         self.assertIn("already reserved", response)
 
+    async def test_special_reserve_list_groups_claimed_categories(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {
+            "123": {"1-5": "456", "6-10": "789"}
+        }
+        self.cog.bot_state["special_reserve_reserves"] = {
+            "123": {
+                "1-5": {"456": ["Pikachu", "Eevee", "Mew"]},
+                "6-10": {"789": ["Charizard", "Blastoise"]},
+            }
+        }
+
+        await PokéTwoNamingBot.show_reserve_list(
+            self.cog, cast(commands.Context, self.ctx)
+        )
+
+        embed = self.ctx.send.await_args.kwargs["embed"]
+        self.assertIn("**1-5** - <@456> - Pikachu, Eevee, Mew", embed.description)
+        self.assertIn("**6-10** - <@789> - Charizard, Blastoise", embed.description)
+
     def test_missingno_prediction_includes_reserve_ping(self):
         self.cog.bot_state["reserves"]["123"]["MissingNo"] = ["456"]
         self.cog.pokemon_types = {"MissingNo": []}
