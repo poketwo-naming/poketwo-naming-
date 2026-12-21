@@ -1289,6 +1289,14 @@ class ReleaseSpecialReserveView(discord.ui.View):
         self.add_item(button)
 
     async def release(self, interaction: discord.Interaction) -> None:
+        if not self.cog.bot_state.get("special_reserve_active", {}).get(
+            str(self.guild_id), False
+        ):
+            await interaction.response.send_message(
+                "❌ This special reserve organization has ended.",
+                ephemeral=True,
+            )
+            return
         if interaction.user.id != self.user_id:
             await interaction.response.send_message(
                 "❌ Only the member who claimed this slot can release it.",
@@ -1434,6 +1442,14 @@ class SpecialReserveClaimView(discord.ui.View):
             )
 
     async def claim(self, interaction: discord.Interaction, category: str) -> None:
+        if not self.cog.bot_state.get("special_reserve_active", {}).get(
+            str(self.guild_id), False
+        ):
+            await interaction.response.send_message(
+                "❌ This special reserve organization has ended.",
+                ephemeral=True,
+            )
+            return
         claims = (
             self.cog.bot_state.setdefault("special_reserve_claims", {})
             .setdefault(str(self.guild_id), {})
@@ -1516,6 +1532,7 @@ class SpecialReserveClaimView(discord.ui.View):
         release_messages[str(claim_message.id)] = {
             "category": category,
             "user_id": str(interaction.user.id),
+            "channel_id": str(destination.id),
         }
         self.cog.save_bot_state()
 
@@ -3904,6 +3921,10 @@ class PokéTwoNamingBot(commands.Cog):
         for guild_id, releases in self.bot_state.setdefault(
             "special_reserve_release_messages", {}
         ).items():
+            if not self.bot_state.get("special_reserve_active", {}).get(
+                str(guild_id), False
+            ):
+                continue
             for message_id, release in releases.items():
                 self.bot.add_view(
                     ReleaseSpecialReserveView(
@@ -3917,6 +3938,10 @@ class PokéTwoNamingBot(commands.Cog):
         for guild_id, messages in self.bot_state.setdefault(
             "special_reserve_messages", {}
         ).items():
+            if not self.bot_state.get("special_reserve_active", {}).get(
+                str(guild_id), False
+            ):
+                continue
             for message_id in messages:
                 self.bot.add_view(
                     SpecialReserveClaimView(self, int(guild_id)),
@@ -3988,6 +4013,7 @@ class PokéTwoNamingBot(commands.Cog):
             "incense_purchases": {},
             "reserves": {},
             "special_reserve_claims": {},
+            "special_reserve_active": {},
             "special_reserve_reserves": {},
             "special_reserve_messages": {},
             "special_reserve_panels": {},
@@ -4039,6 +4065,7 @@ class PokéTwoNamingBot(commands.Cog):
         state.setdefault("incense_purchases", {})
         state.setdefault("reserves", {})
         state.setdefault("special_reserve_claims", {})
+        state.setdefault("special_reserve_active", {})
         state.setdefault("special_reserve_reserves", {})
         state.setdefault("special_reserve_messages", {})
         state.setdefault("special_reserve_panels", {})
@@ -7365,8 +7392,99 @@ class PokéTwoNamingBot(commands.Cog):
             .setdefault(str(ctx.guild.id), {})
         )
         panels[str(message.id)] = str(channel.id)
+        self.bot_state.setdefault("special_reserve_active", {})[
+            str(ctx.guild.id)
+        ] = True
         self.save_bot_state()
         await ctx.send(f"✅ Special reserve panel sent to {channel.mention}.")
+
+    @commands.command(name="end")
+    async def end_special_reserve_command(self, ctx):
+        """End the current special reserve organization."""
+        if ctx.guild is None:
+            await ctx.send("This command can only be used inside a server.")
+            return
+        if not self.has_restricted_permission(ctx):
+            await ctx.send("❌ You do not have permission to end special reserves.")
+            return
+
+        guild_id = ctx.guild.id
+        active = (
+            self.bot_state.setdefault("special_reserve_active", {}).get(
+                str(guild_id), False
+            )
+        )
+        if not active:
+            await ctx.send("❌ There is no active special reserve organization.")
+            return
+
+        guild_reserves = (
+            self.bot_state.setdefault("special_reserve_reserves", {})
+            .setdefault(str(guild_id), {})
+        )
+        for category_reservers in guild_reserves.values():
+            if not isinstance(category_reservers, dict):
+                continue
+            for user_id, names in list(category_reservers.items()):
+                if not isinstance(names, list):
+                    continue
+                for pokemon_name in names:
+                    self.remove_reserve_owner(
+                        guild_id, str(pokemon_name), int(user_id)
+                    )
+
+        panels = (
+            self.bot_state.setdefault("special_reserve_panels", {})
+            .pop(str(guild_id), {})
+        )
+        for message_id, channel_id in panels.items():
+            channel = ctx.guild.get_channel(int(channel_id))
+            if channel is None:
+                continue
+            try:
+                message = await channel.fetch_message(int(message_id))
+                await message.edit(
+                    embed=discord.Embed(
+                        title="Special Reserve Organization Ended",
+                        description="This organization is closed. Buttons are disabled.",
+                        color=discord.Color.dark_gray(),
+                    ),
+                    view=None,
+                )
+            except discord.HTTPException:
+                logging.getLogger(__name__).exception(
+                    "Could not end special reserve panel %s",
+                    message_id,
+                )
+
+        releases = (
+            self.bot_state.setdefault("special_reserve_release_messages", {})
+            .pop(str(guild_id), {})
+        )
+        for message_id, release in releases.items():
+            channel_id = release.get("channel_id")
+            if not channel_id:
+                continue
+            channel = ctx.guild.get_channel(int(channel_id))
+            if channel is None:
+                continue
+            try:
+                message = await channel.fetch_message(int(message_id))
+                await message.edit(view=None)
+            except discord.HTTPException:
+                logging.getLogger(__name__).exception(
+                    "Could not disable special reserve release button %s",
+                    message_id,
+                )
+
+        self.bot_state["special_reserve_claims"][str(guild_id)] = {}
+        self.bot_state["special_reserve_reserves"][str(guild_id)] = {}
+        self.bot_state["special_reserve_active"][str(guild_id)] = False
+        self.bot_state.setdefault("special_reserve_messages", {}).pop(
+            str(guild_id), None
+        )
+        self.save_bot_state()
+        await ctx.send("✅ Special reserve organization ended and all buttons removed.")
 
     def special_reserve_category_for_user(
         self,
@@ -7413,6 +7531,11 @@ class PokéTwoNamingBot(commands.Cog):
     async def add_special_reserve(self, ctx, *, entry: str):
         if ctx.guild is None:
             await ctx.send("Special reserves can only be managed inside a server.")
+            return
+        if not self.bot_state.get("special_reserve_active", {}).get(
+            str(ctx.guild.id), False
+        ):
+            await ctx.send("❌ There is no active special reserve organization.")
             return
         user_id = ctx.author.id
         category = self.special_reserve_category_for_user(ctx.guild.id, user_id)
@@ -7492,6 +7615,11 @@ class PokéTwoNamingBot(commands.Cog):
     async def remove_special_reserve(self, ctx, *, entry: str):
         if ctx.guild is None:
             await ctx.send("Special reserves can only be managed inside a server.")
+            return
+        if not self.bot_state.get("special_reserve_active", {}).get(
+            str(ctx.guild.id), False
+        ):
+            await ctx.send("❌ There is no active special reserve organization.")
             return
         user_id = ctx.author.id
         category = self.special_reserve_category_for_user(ctx.guild.id, user_id)

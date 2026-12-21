@@ -16,6 +16,7 @@ from bot import (
     PokéTwoNamingBot,
     ReadyupView,
     SpecialReserveClaimView,
+    ReleaseSpecialReserveView,
 )
 
 
@@ -651,6 +652,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**96-100**", embed.description)
 
     async def test_special_reserve_add_and_remove_limits_to_five(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
         self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
         self.cog.bot_state["special_reserve_reserves"] = {"123": {"1-5": {"456": []}}}
         self.cog.class_names = {
@@ -694,7 +696,55 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotIn("456", self.cog.reserve_user_ids(123, "Pikachu"))
 
+    async def test_end_special_reserve_closes_claims_and_reserves(self):
+        panel_message = SimpleNamespace(
+            edit=AsyncMock(),
+        )
+        panel_channel = SimpleNamespace(
+            fetch_message=AsyncMock(return_value=panel_message),
+        )
+        release_message = SimpleNamespace(
+            edit=AsyncMock(),
+        )
+        release_channel = SimpleNamespace(
+            fetch_message=AsyncMock(return_value=release_message),
+        )
+        self.ctx.guild.get_channel = lambda channel_id: (
+            panel_channel if channel_id == 777 else
+            release_channel if channel_id == 888 else None
+        )
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["special_reserve_reserves"] = {
+            "123": {"1-5": {"456": ["Pikachu"]}}
+        }
+        self.cog.bot_state["reserves"] = {"123": {"Pikachu": ["456"]}}
+        self.cog.bot_state["special_reserve_panels"] = {"123": {"100": "777"}}
+        self.cog.bot_state["special_reserve_release_messages"] = {
+            "123": {"200": {"channel_id": "888", "category": "1-5", "user_id": "456"}}
+        }
+
+        await PokéTwoNamingBot.end_special_reserve_command(
+            self.cog, cast(commands.Context, self.ctx)
+        )
+
+        self.assertFalse(
+            self.cog.bot_state["special_reserve_active"]["123"]
+        )
+        self.assertEqual(
+            self.cog.bot_state["special_reserve_claims"]["123"], {}
+        )
+        self.assertEqual(
+            self.cog.bot_state["special_reserve_reserves"]["123"], {}
+        )
+        self.assertNotIn("Pikachu", self.cog.bot_state["reserves"]["123"])
+        panel_message.edit.assert_awaited_once()
+        self.assertIsNone(panel_message.edit.await_args.kwargs["view"])
+        release_message.edit.assert_awaited_once()
+        self.assertIsNone(release_message.edit.await_args.kwargs["view"])
+
     async def test_special_reserve_cannot_add_already_reserved_pokemon(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
         self.cog.bot_state["special_reserve_claims"] = {
             "123": {"1-5": "456", "6-10": "789"}
         }
