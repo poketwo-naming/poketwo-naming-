@@ -103,8 +103,9 @@ multiple slots, waiting 15 seconds between claims. `v!add Pikachu, Eevee` fills
 claimed slots in order (five choices each); `v!remove Pikachu` removes a Pokémon
 from the member's slots. `all Meowth` adds every recognized form but counts as
 one choice; remove the group with `v!remove all Meowth`. These commands only
-change the special list, not regular reserves. The board displays each claimant
-and their Pokémon; `v!end` removes its buttons but keeps the finished board
+change the special list, not regular reserves. The board displays only claimed
+slots, with each member and channel range above their Pokémon. Its buttons
+still show all slots. `v!end` removes the buttons but keeps the finished board
 visible. Existing regular reserves are not changed when the board is ended or
 reset.
 Vivillon starboard posts show the Gigantamax spawn rate when a rate is known,

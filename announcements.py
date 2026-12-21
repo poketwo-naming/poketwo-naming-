@@ -8,11 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-claim-reliability"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-board-format"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Special board reliability update**\n"
-    "• Claiming a slot now safely handles unavailable or unsupported channels."
+    "**Special board display update**\n"
+    "• The board now shows only claimed slots, with each member and channel range "
+    "above their Pokémon. All slot buttons remain visible."
 )
 
 

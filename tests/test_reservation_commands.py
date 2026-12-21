@@ -650,8 +650,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         view = SpecialReserveClaimView(self.cog, 123)
         embed = view.build_embed()
         self.assertEqual(len(view.children), 20)
-        self.assertIn("**1-5**", embed.description)
-        self.assertIn("**96-100**", embed.description)
+        self.assertEqual(embed.description, "No slots claimed yet.")
 
     async def test_special_board_shows_claimants_and_pokemon(self):
         self.cog.bot_state["special_reserve_claims"] = {
@@ -664,9 +663,31 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
             }
         }
         embed = SpecialReserveClaimView(self.cog, 123).build_embed()
-        self.assertIn("<@456> — **Channel 1-5**\nPikachu, all Meowth", embed.description)
-        self.assertIn("<@789> — **Channel 6-10**\nEevee", embed.description)
-        self.assertIn("**11-15** — Open", embed.description)
+        self.assertEqual(
+            embed.description,
+            "<@456> **1-5**\nPikachu, all Meowth\n\n<@789> **6-10**\nEevee",
+        )
+
+    async def test_ready_refreshes_existing_active_board(self):
+        panel = SimpleNamespace(edit=AsyncMock())
+        channel = SimpleNamespace(fetch_message=AsyncMock(return_value=panel))
+        guild = SimpleNamespace(id=123, get_channel=lambda channel_id: channel)
+        self.cog.bot = SimpleNamespace(guilds=[guild], get_guild=lambda guild_id: guild)
+        self.cog.sync_global_guild = Mock(return_value=False)
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+        self.cog.bot_state["special_reserve_reserves"] = {
+            "123": {"1-5": {"456": ["Pikachu"]}}
+        }
+        self.cog.bot_state["special_reserve_panels"] = {"123": {"100": "777"}}
+
+        await self.cog.on_ready()
+
+        self.assertEqual(
+            panel.edit.await_args.kwargs["embed"].description,
+            "<@456> **1-5**\nPikachu",
+        )
+        self.assertEqual(len(panel.edit.await_args.kwargs["view"].children), 20)
 
     async def test_special_list_does_not_change_regular_reserves_and_refreshes_board(self):
         panel = SimpleNamespace(edit=AsyncMock())
@@ -715,7 +736,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
 
         new_view = channel.send.await_args.kwargs["view"]
         self.assertTrue(all(not button.disabled for button in new_view.children))
-        self.assertIn("**1-5** — Open", channel.send.await_args.kwargs["embed"].description)
+        self.assertEqual(channel.send.await_args.kwargs["embed"].description, "No slots claimed yet.")
         self.assertEqual(self.cog.bot_state["special_reserve_claims"]["123"], {})
         self.assertEqual(self.cog.bot_state["special_reserve_reserves"]["123"], {})
         self.assertEqual(self.cog.reserve_user_ids(123, "Pikachu"), ["456", "789"])
@@ -723,7 +744,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cog.bot_state["special_reserve_messages"]["123"], ["300"])
         self.assertIsNone(old_panel.edit.await_args.kwargs["view"])
         self.assertIn(
-            "<@456> — **Channel 1-5**\nPikachu",
+            "<@456> **1-5**\nPikachu",
             old_panel.edit.await_args.kwargs["embed"].description,
         )
         self.assertIsNone(old_release.edit.await_args.kwargs["view"])
@@ -1134,7 +1155,7 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         panel_message.edit.assert_awaited_once()
         self.assertIsNone(panel_message.edit.await_args.kwargs["view"])
         final_embed = panel_message.edit.await_args.kwargs["embed"]
-        self.assertIn("<@456> — **Channel 1-5**\nPikachu", final_embed.description)
+        self.assertIn("<@456> **1-5**\nPikachu", final_embed.description)
         release_message.edit.assert_awaited_once()
         self.assertIsNone(release_message.edit.await_args.kwargs["view"])
 
