@@ -8,15 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-board-herdier"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-21-special-claim-reliability"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Special list and Pokémon recognition update**\n"
-    "• The special board now shows each user, their channels, and their Pokémon. "
-    "`v!end` removes the buttons but keeps the finished board visible.\n"
-    "• `v!add` and `v!remove` only change the special list, not regular reserves. "
-    "Existing reserves are left unchanged.\n"
-    "• Fixed the reported Herdier spawn being identified as Furfrou."
+    "**Special board reliability update**\n"
+    "• Claiming a slot now safely handles unavailable or unsupported channels."
 )
 
 

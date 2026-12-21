@@ -780,9 +780,11 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
     async def test_special_claims_allow_multiple_slots_with_per_user_cooldown(self):
         self.cog.bot_state["special_reserve_active"] = {"123": True}
         self.cog.bot_state["special_reserve_panels"] = {"123": {"100": "777"}}
-        destination = SimpleNamespace(id=777, send=AsyncMock(side_effect=[
+        destination = Mock(spec=discord.TextChannel)
+        destination.id = 777
+        destination.send = AsyncMock(side_effect=[
             SimpleNamespace(id=201), SimpleNamespace(id=202), SimpleNamespace(id=203)
-        ]))
+        ])
         interaction = SimpleNamespace(
             user=SimpleNamespace(id=456),
             message=SimpleNamespace(id=100),
@@ -820,15 +822,63 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("1-5", self.cog.bot_state["special_reserve_claims"]["123"])
         self.assertIn("no longer active", interaction.response.send_message.await_args.args[0])
 
+    async def test_claim_without_usable_destination_does_not_claim_slot(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_panels"] = {"123": {"100": "777"}}
+        for guild in (None, SimpleNamespace(get_channel=lambda channel_id: None)):
+            with self.subTest(guild=guild):
+                interaction = SimpleNamespace(
+                    user=SimpleNamespace(id=456),
+                    message=SimpleNamespace(id=100),
+                    guild=guild,
+                    channel=None,
+                    response=SimpleNamespace(
+                        send_message=AsyncMock(), edit_message=AsyncMock()
+                    ),
+                )
+                await SpecialReserveClaimView(self.cog, 123).claim(interaction, "1-5")
+                interaction.response.send_message.assert_awaited_once()
+                interaction.response.edit_message.assert_not_awaited()
+                self.assertNotIn(
+                    "1-5", self.cog.bot_state["special_reserve_claims"].get("123", {})
+                )
+
+    async def test_claim_uses_current_channel_when_configured_channel_cannot_send(self):
+        self.cog.bot_state["special_reserve_active"] = {"123": True}
+        self.cog.bot_state["special_reserve_panels"] = {"123": {"100": "777"}}
+        self.cog.bot_state["guild_settings"] = {
+            "123": {"roles_channels": {"special_reserve_channel": 888}}
+        }
+        destination = Mock(spec=discord.TextChannel)
+        destination.id = 777
+        destination.send = AsyncMock(return_value=SimpleNamespace(id=201))
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=456),
+            message=SimpleNamespace(id=100),
+            guild=SimpleNamespace(get_channel=lambda channel_id: Mock(spec=discord.ForumChannel)),
+            channel=destination,
+            response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock()),
+        )
+        await SpecialReserveClaimView(self.cog, 123).claim(interaction, "1-5")
+        destination.send.assert_awaited_once()
+        self.assertEqual(self.cog.bot_state["special_reserve_claims"]["123"]["1-5"], "456")
+        self.assertEqual(
+            self.cog.bot_state["special_reserve_release_messages"]["123"]["201"]["channel_id"],
+            "777",
+        )
+
     async def test_claim_waiting_for_end_cannot_restore_board_buttons(self):
         self.cog.bot_state["special_reserve_active"] = {"123": True}
         self.cog.bot_state["special_reserve_panels"] = {"123": {"100": "777"}}
         panel = SimpleNamespace(edit=AsyncMock())
         channel = SimpleNamespace(fetch_message=AsyncMock(return_value=panel))
         guild = SimpleNamespace(id=123, get_channel=lambda channel_id: channel)
+        destination = Mock(spec=discord.TextChannel)
         interaction = SimpleNamespace(
             user=SimpleNamespace(id=456),
             message=SimpleNamespace(id=100),
+            guild=guild,
+            channel=destination,
             response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock()),
         )
         lock = self.cog.special_reserve_locks.setdefault(123, asyncio.Lock())

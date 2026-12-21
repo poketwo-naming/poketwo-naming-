@@ -1379,7 +1379,8 @@ class ReleaseSpecialReserveView(discord.ui.View):
                 )
 
         for button in self.children:
-            button.disabled = True
+            if isinstance(button, discord.ui.Button):
+                button.disabled = True
         await interaction.response.edit_message(
             content=(
                 f"<@{self.user_id}> released **{self.category}**.\n\n"
@@ -1455,7 +1456,7 @@ class SpecialReserveClaimView(discord.ui.View):
 
     def refresh_claim_buttons(self) -> None:
         for button in self.children:
-            if not isinstance(button, discord.ui.Button):
+            if not isinstance(button, discord.ui.Button) or button.custom_id is None:
                 continue
             category = button.custom_id.rsplit(":", 1)[-1]
             claimed = self.claimed(category)
@@ -1495,6 +1496,28 @@ class SpecialReserveClaimView(discord.ui.View):
         ):
             await interaction.response.send_message(
                 "❌ This special reserve board is no longer active.",
+                ephemeral=True,
+            )
+            return
+        guild = interaction.guild
+        if guild is None:
+            await interaction.response.send_message(
+                "❌ Special reserve slots can only be claimed in a server.",
+                ephemeral=True,
+            )
+            return
+        destination_id = (
+            self.cog.bot_state.get("guild_settings", {})
+            .get(str(self.guild_id), {})
+            .get("roles_channels", {})
+            .get("special_reserve_channel")
+        )
+        destination = guild.get_channel(destination_id) if destination_id is not None else None
+        if not isinstance(destination, discord.abc.Messageable):
+            destination = interaction.channel
+        if not isinstance(destination, discord.abc.Messageable):
+            await interaction.response.send_message(
+                "❌ I could not find a channel to send the claim message.",
                 ephemeral=True,
             )
             return
@@ -1563,19 +1586,6 @@ class SpecialReserveClaimView(discord.ui.View):
             .setdefault(category, {})
             .setdefault(str(interaction.user.id), [])
         )
-        destination_id = (
-            self.cog.bot_state.get("guild_settings", {})
-            .get(str(self.guild_id), {})
-            .get("roles_channels", {})
-            .get("special_reserve_channel")
-        )
-        destination = (
-            interaction.guild.get_channel(destination_id)
-            if destination_id is not None
-            else None
-        )
-        if destination is None:
-            destination = interaction.channel
         release_view = ReleaseSpecialReserveView(
             self.cog,
             self.guild_id,
