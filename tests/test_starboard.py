@@ -246,9 +246,17 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_event_forms_use_matching_custom_artwork(self):
         event_names = (
+            "Angel chimecho",
             "Clockwork Alolan Raticate",
+            "Candygast",
+            "Helper morgrem",
+            "Helper munchlax",
             "Knitting Spinarak ft. Pincurchin",
+            "Ornament pineco",
             "Pottery Alolan Grimer",
+            "Ribbon tarountula",
+            "Santa drampa",
+            "Sparkler hatterene",
             "Woodworking Phantump",
         )
         for index, pokemon_name in enumerate(event_names, 1):

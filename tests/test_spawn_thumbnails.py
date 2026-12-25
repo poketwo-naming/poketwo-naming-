@@ -190,6 +190,7 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
             ("Metapod", "metapod.png"),
             ("Ornament pineco", "Ornament pineco.png"),
             ("Ribbon tarountula", "Ribbon tarountula.png"),
+            ("Santa drampa", "Santa drampa.png"),
             ("Sparkler hatterene", "Sparkler hatterene.png"),
             ("Terastal Terapagos", "Terastal Terapagos.png"),
             ("Weedle", "weedle.png"),
