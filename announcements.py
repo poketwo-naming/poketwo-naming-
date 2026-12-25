@@ -8,11 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-25-all-event-thumbnails"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-25-event-training-batch"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Event thumbnails added**\n"
-    "• Added normal and Christmas thumbnails for all 8 event Pokémon, including Santa drampa."
+    "**Event training expanded**\n"
+    "• Added the newest map images for Candygast, Angel chimecho, Ornament pineco, and Santa drampa."
 )
 
 
