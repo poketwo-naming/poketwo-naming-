@@ -131,6 +131,9 @@
   "Ampharos": [
     "electric"
   ],
+  "Angel chimecho": [
+    "psychic"
+  ],
   "Annihilape": [
     "fighting",
     "ghost"
@@ -500,6 +503,10 @@
   ],
   "Camerupt": [
     "fire",
+    "ground"
+  ],
+  "Candygast": [
+    "ghost",
     "ground"
   ],
   "Capsakid": [
@@ -1759,6 +1766,13 @@
     "electric",
     "normal"
   ],
+  "Helper morgrem": [
+    "dark",
+    "fairy"
+  ],
+  "Helper munchlax": [
+    "normal"
+  ],
   "Heracross": [
     "bug",
     "fighting"
@@ -2753,6 +2767,9 @@
     "grass",
     "steel"
   ],
+  "Ornament pineco": [
+    "bug"
+  ],
   "Orthworm": [
     "steel"
   ],
@@ -3159,6 +3176,9 @@
     "ground",
     "rock"
   ],
+  "Ribbon tarountula": [
+    "bug"
+  ],
   "Ribombee": [
     "bug",
     "fairy"
@@ -3292,6 +3312,10 @@
   "Sandygast": [
     "ghost",
     "ground"
+  ],
+  "Santa drampa": [
+    "normal",
+    "dragon"
   ],
   "Savanna Vivillon": [
     "bug",
@@ -3594,6 +3618,10 @@
   "Solrock": [
     "rock",
     "psychic"
+  ],
+  "Sparkler hatterene": [
+    "psychic",
+    "fairy"
   ],
   "Spearow": [
     "normal",

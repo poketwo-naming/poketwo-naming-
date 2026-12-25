@@ -29,18 +29,26 @@ EXTRA_ALIASES = {
     "Pottery Alolan Grimer": ("Pottery Grimer",),
 }
 CUSTOM_SPECIES = {
+    "Angel chimecho": "chimecho",
+    "Candygast": "palossand",
     "Chef Dente": "greedent",
     "Clockwork Alolan Raticate": "raticate-alola",
+    "Helper morgrem": "morgrem",
+    "Helper munchlax": "munchlax",
     "Knitting Spinarak ft. Pincurchin": "spinarak",
     "MissingNo": "MissingNo",
     "Mosslax": "snorlax",
+    "Ornament pineco": "pineco",
     "Origami Kartana": "kartana",
     "Peakychu": "pikachu",
     "Pottery Alolan Grimer": "grimer-alola",
+    "Ribbon tarountula": "tarountula",
     "Rotom Drone": "rotom",
     "Rotom Phone": "rotom",
     "Rotom Pokédex": "rotom",
+    "Santa drampa": "drampa",
     "Smearguru": "smeargle",
+    "Sparkler hatterene": "hatterene",
     "Woodworking Phantump": "phantump",
 }
 CATCH_NAME_OVERRIDES = {
