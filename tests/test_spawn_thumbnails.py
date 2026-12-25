@@ -178,12 +178,19 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
         )
 
         for pokemon_name, filename in (
+            ("Angel chimecho", "Angel chimecho.png"),
             ("Butterfree", "butterfree.png"),
+            ("Candygast", "Candygast.png"),
+            ("Helper morgrem", "Helper morgrem.png"),
+            ("Helper munchlax", "Helper munchlax.png"),
             ("Iron Boulder", "iron boulder.png"),
             ("Iron Crown", "iron crown.png"),
             ("Kakuna", "kakuna.png"),
             ("Marshadow", "marshadow.png"),
             ("Metapod", "metapod.png"),
+            ("Ornament pineco", "Ornament pineco.png"),
+            ("Ribbon tarountula", "Ribbon tarountula.png"),
+            ("Sparkler hatterene", "Sparkler hatterene.png"),
             ("Terastal Terapagos", "Terastal Terapagos.png"),
             ("Weedle", "weedle.png"),
         ):
