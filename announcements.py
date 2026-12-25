@@ -8,11 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-25-event-pokemon-training"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-25-more-event-pokemon-training"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Event Pokémon training update**\n"
-    "• Added more map images for Angel chimecho, Helper morgrem, Ornament pineco, Ribbon tarountula, and Sparkler hatterene."
+    "**More Event Pokémon training**\n"
+    "• Added new map variants for Candygast, Helper munchlax, Ribbon tarountula, Santa drampa, and Sparkler hatterene."
 )
 
 
