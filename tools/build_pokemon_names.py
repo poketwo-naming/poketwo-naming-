@@ -55,6 +55,7 @@ CATCH_NAME_OVERRIDES = {
     "Archen": "aken",
     "Beldum": "terhal",
     "Bombirdier": "adebom",
+    "Candygast": "Candygast",
     "Brute Bonnet": "wutpilz",
     "Bagon": "draby",
     "Capsakid": "pimito",
@@ -169,10 +170,14 @@ def build_localized_data() -> tuple[
             species_id = None if species == "MissingNo" else (
                 identifier_to_species[species]
             )
-            best_names[class_name] = (
+            localized_best_name = (
                 "MissingNo"
                 if species_id is None
                 else best_by_species[species_id]
+            )
+            best_names[class_name] = CATCH_NAME_OVERRIDES.get(
+                class_name,
+                localized_best_name,
             )
             names = [class_name]
         else:
