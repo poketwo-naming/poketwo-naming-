@@ -8,11 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-25-event-pokemon-naming"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-25-event-pokemon-training"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Event Pokémon naming update**\n"
-    "• Added recognition for Angel chimecho, Candygast, Helper morgrem, Helper munchlax, Ornament pineco, Ribbon tarountula, Santa drampa, and Sparkler hatterene."
+    "**Event Pokémon training update**\n"
+    "• Added more map images for Angel chimecho, Helper morgrem, Ornament pineco, Ribbon tarountula, and Sparkler hatterene."
 )
 
 
