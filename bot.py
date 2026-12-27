@@ -48,6 +48,12 @@ from tools.build_pokemon_types import (
 
 
 POKETWO_BOT_ID = 716390085896962058
+EVENT_EVOLVE_FILTER = (
+    "--n Mantyke --n Stantler --n Caterpie --n Weedle --n Wurmple "
+    "--n Scatterbug --n Metapod --n Kakuna --n Silcoon --n Cascoon "
+    "--n Kricketot --n Blipbug --iv < 80 --iv > 20 --lev >9 "
+    "--order number-"
+)
 BREEDING_BOX_LIMIT = 7_500
 MISSINGNO_ALERT_ROLE_ID = 1573065640762151003
 TIMEZONE_ROLE_ID = 1553235133119598652
@@ -1189,11 +1195,12 @@ class EventQuestView(discord.ui.LayoutView):
         count = int(settings.get("catch_count", 0))
         paused = bool(settings.get("paused", False))
         enabled = bool(settings.get("enabled", False))
-        snapshot = self.cog.event_helper_snapshot(self.guild_id)
+        snapshot = self.cog.event_helper_snapshot(self.guild_id, self.user_id)
         catch_goals = snapshot.get("catch_goals", [])
         state = "Paused" if paused else "Running" if enabled else "Off"
-        current_goal = (
-            catch_goals[0]["text"] if catch_goals else "No active catch quest"
+        current_goal = next(
+            (goal["text"] for goal in catch_goals if not goal.get("complete")),
+            "No active catch quest",
         )
         container = discord.ui.Container(accent_colour=discord.Color.blurple())
         container.add_item(
@@ -1362,7 +1369,9 @@ class EventQuestNavigationButton(discord.ui.Button):
         self.action = label
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        snapshot = self.owner.cog.event_helper_snapshot(self.owner.guild_id)
+        snapshot = self.owner.cog.event_helper_snapshot(
+            self.owner.guild_id, interaction.user.id
+        )
         if self.action == "View Quest Tools":
             goals = snapshot.get("catch_goals", [])
             value = "\n".join(
@@ -1416,6 +1425,57 @@ class EventQuestStopButton(discord.ui.Button):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         await self.owner.stop(interaction)
+
+
+class EventQuestReplyView(discord.ui.View):
+    """Controls attached to a user's Pokétwo quest card reply."""
+
+    def __init__(self, cog, guild_id: int, user_id: int):
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.guild_id = guild_id
+        self.user_id = user_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message(
+                "Run `@Pokétwo ev q` to load your own quests.",
+                ephemeral=True,
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="View Quest Tools", style=discord.ButtonStyle.secondary)
+    async def quest_tools(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(
+            "The release and evolve commands above use the displayed preset filters. "
+            "Review your Pokémon before releasing or evolving them.",
+            ephemeral=True,
+        )
+
+    @discord.ui.button(label="Helper On", style=discord.ButtonStyle.primary)
+    async def helper_on(self, interaction: discord.Interaction, button: discord.ui.Button):
+        goals = self.cog.event_helper_snapshot(
+            self.guild_id, self.user_id
+        ).get("catch_goals", [])
+        if not any(not goal.get("complete") for goal in goals):
+            await interaction.response.send_message(
+                "There are no incomplete catch quests to start.",
+                ephemeral=True,
+            )
+            return
+        settings = self.cog.event_helper_settings(self.guild_id, self.user_id)
+        if not settings.get("catch_count"):
+            self.cog.set_event_helper_count(self.guild_id, self.user_id, 1)
+        if not settings.get("enabled"):
+            self.cog.toggle_event_helper(self.guild_id, self.user_id)
+        elif settings.get("paused"):
+            self.cog.toggle_event_helper_pause(self.guild_id, self.user_id)
+            self.cog.sync_event_helper_collection(self.guild_id, self.user_id)
+        await interaction.response.send_message(
+            "Quest Helper is on. Use `v!event` to manage it.",
+            ephemeral=True,
+        )
 
 
 class HelpPagesView(discord.ui.View):
@@ -4083,11 +4143,11 @@ class PokéTwoNamingBot(commands.Cog):
             },
         )
 
-    def event_helper_snapshot(self, guild_id: int) -> dict:
-        return self.bot_state.setdefault("event_quest_snapshots", {}).get(
-            str(guild_id),
-            {},
+    def event_helper_snapshot(self, guild_id: int, user_id: int) -> dict:
+        guild_snapshots = self.bot_state.setdefault("event_quest_snapshots", {}).get(
+            str(guild_id), {}
         )
+        return guild_snapshots.get(str(user_id), {})
 
     def set_event_helper_count(
         self,
@@ -4252,7 +4312,7 @@ class PokéTwoNamingBot(commands.Cog):
         count = int(settings.get("catch_count", 0))
         if count == 0:
             return
-        snapshot = self.event_helper_snapshot(guild_id)
+        snapshot = self.event_helper_snapshot(guild_id, user_id)
         goals = snapshot.get("catch_goals", [])
         if goals and all(goal.get("complete") for goal in goals):
             settings["enabled"] = False
@@ -4270,10 +4330,11 @@ class PokéTwoNamingBot(commands.Cog):
             self.sync_global_change(guild_id, user_id, "collection")
             self.save_bot_state()
             return
+        incomplete_goals = [goal for goal in goals if not goal.get("complete")]
         if count == 10:
-            active_goals = goals
+            active_goals = incomplete_goals
         else:
-            active_goals = goals[:count]
+            active_goals = incomplete_goals[:count]
 
         guild_collections = self.bot_state.setdefault("collections", {}).setdefault(
             str(guild_id),
@@ -4315,15 +4376,96 @@ class PokéTwoNamingBot(commands.Cog):
         *,
         target_user_id: int = 0,
     ) -> None:
-        """Send the Quest Helper card with its controls contained in the layout."""
+        """Reply to a task card with its non-catch quests and helper controls."""
         guild_id = getattr(getattr(message, "guild", None), "id", None)
         if guild_id is None:
             return
-        helper = EventQuestView(self, target_user_id, guild_id)
+        snapshot = self.event_helper_snapshot(guild_id, target_user_id)
+        lines = snapshot.get("non_catch", [])
+        content = "**Non-Catch Quests**\n" + (
+            "\n".join(f"❄️ {line}" for line in lines)
+            if lines else "No non-catch quests."
+        )
+        for action, label in (("release", "Release"), ("evolve", "Evolve")):
+            remaining = snapshot.get(f"{action}_remaining", 0)
+            if remaining:
+                if action == "release":
+                    command = (
+                        f"<@{POKETWO_BOT_ID}> ra --iv < 80 --iv > 20 "
+                        f"--level > 1 --b --lim {remaining}"
+                    )
+                else:
+                    command = (
+                        f"<@{POKETWO_BOT_ID}> p {EVENT_EVOLVE_FILTER} "
+                        f"--lim {remaining}"
+                    )
+                content += f"\n\n**{label}:**\n`{command}`"
+                if action == "release":
+                    content += "\nReview the selected Pokémon before releasing them."
+        content += (
+            "\n\n**Quest Helper**\n"
+            "Import these catch quests into your own Quest Helper and use your "
+            "configured active slots."
+        )
+        helper = EventQuestReplyView(self, guild_id, target_user_id)
         channel = getattr(message, "channel", None)
         if channel is None:
             return
-        await channel.send(view=helper)
+        await channel.send(
+            content=content, view=helper, reference=message, mention_author=False
+        )
+
+    @staticmethod
+    def event_message_text(message) -> str:
+        parts = [message.content or ""]
+        for embed in message.embeds:
+            parts.extend(filter(None, (embed.title, embed.description)))
+            parts.extend(f"{field.name}\n{field.value}" for field in embed.fields)
+        parts.extend(component_text(getattr(message, "components", [])))
+        return "\n".join(parts)
+
+    async def event_request_message(self, message):
+        reference = getattr(message, "reference", None)
+        if reference is None:
+            return None
+        source = getattr(reference, "resolved", None)
+        if getattr(source, "author", None) is not None:
+            return source
+        message_id = getattr(reference, "message_id", None)
+        if message_id is None:
+            return None
+        try:
+            return await message.channel.fetch_message(message_id)
+        except discord.HTTPException:
+            logging.getLogger(__name__).exception(
+                "Could not resolve the Pokétwo quest request"
+            )
+            return None
+
+    async def handle_event_evolve_list(self, message) -> None:
+        text = self.event_message_text(message)
+        if not re.search(r"(?i)\byour\s+pok[eé]mon\b", text):
+            return
+        numbers = re.findall(r"(?m)^\s*`(\d+)`\s+", text)
+        if not numbers:
+            return
+        source = await self.event_request_message(message)
+        if source is None or getattr(source.author, "bot", False):
+            return
+        request = " ".join((source.content or "").split()).casefold()
+        if EVENT_EVOLVE_FILTER.casefold() not in request:
+            return
+        limit_match = re.search(r"(?i)(?:^|\s)--lim\s+(\d+)\b", request)
+        if not limit_match:
+            return
+        numbers = list(dict.fromkeys(numbers))[:int(limit_match.group(1))]
+        if not numbers:
+            return
+        await message.channel.send(
+            content=f"**Evolve:**\n`<@{POKETWO_BOT_ID}> evolve {' '.join(numbers)}`",
+            reference=message,
+            mention_author=False,
+        )
 
     async def handle_event_quest_message(
         self,
@@ -4333,66 +4475,49 @@ class PokéTwoNamingBot(commands.Cog):
     ) -> None:
         if message.guild is None:
             return
-        text_parts = [message.content or ""]
-        for embed in message.embeds:
-            text_parts.extend(
-                filter(
-                    None,
-                    [
-                        embed.title,
-                        embed.description,
-                        "\n".join(
-                            f"{field.name}\n{field.value}"
-                            for field in embed.fields
-                        ),
-                    ],
-                )
-            )
-        component_parts = component_text(getattr(message, "components", []))
-        if re.search(r"(?i)\bTasks?\b", "\n".join(component_parts)):
-            text_parts.extend(component_parts)
-        text = "\n".join(text_parts)
-        if not (
-            re.search(r"(?i)\bTasks?\b", text)
-            or re.search(r"(?i)\b(Catch|Evolve|Release)\b", text)
-        ):
+        text = self.event_message_text(message)
+        if not re.search(r"(?i)\bTasks?\b", text):
             return
-
+        source = await self.event_request_message(message)
+        if source is None or getattr(source.author, "bot", False):
+            logging.getLogger(__name__).warning(
+                "Could not identify the user for Pokétwo quest card"
+            )
+            return
+        user_id = source.author.id
         catch_goals = self.parse_event_catch_goals(text)
-        evolve_lines = [
-            line.strip()
-            for line in text.splitlines()
-            if re.search(r"(?i)\bEvolve\b", line)
-        ]
-        release_lines = [
-            line.strip()
-            for line in text.splitlines()
-            if re.search(r"(?i)\bRelease\b", line)
-        ]
+        non_catch = []
+        remaining = {"evolve": 0, "release": 0}
+        for line in text.splitlines():
+            progress = re.search(r"\(\s*(\d+)\s*/\s*(\d+)\s*\)", line)
+            if not progress or re.search(r"(?i)\b(?:catch|tasks?)\b", line):
+                continue
+            clean = re.sub(r"<[^>]+>", "", line)
+            clean = re.sub(r"[*~`]", "", clean).strip()
+            clean = re.sub(r"^[^\w]+", "", clean)
+            if not clean:
+                continue
+            non_catch.append(clean)
+            for action in remaining:
+                if re.search(rf"(?i)\b{action}\b", clean):
+                    remaining[action] += max(
+                        0, int(progress.group(2)) - int(progress.group(1))
+                    )
         snapshot = {
             "text": text,
             "catch_goals": catch_goals,
-            "evolve": evolve_lines,
-            "release": release_lines,
+            "non_catch": non_catch,
+            "evolve_remaining": remaining["evolve"],
+            "release_remaining": remaining["release"],
         }
         guild_snapshots = self.bot_state.setdefault("event_quest_snapshots", {})
-        guild_snapshots[str(message.guild.id)] = snapshot
-
-        guild_helpers = self.bot_state.setdefault("quest_helpers", {}).get(
-            str(message.guild.id),
-            {},
-        )
-        for user_id in list(guild_helpers):
-            try:
-                uid = int(user_id)
-            except (TypeError, ValueError):
-                continue
-            self.sync_event_helper_collection(message.guild.id, uid)
+        guild_snapshots.setdefault(str(message.guild.id), {})[str(user_id)] = snapshot
+        self.sync_event_helper_collection(message.guild.id, user_id)
 
         if send_helper:
             await self.send_event_helper_card(
                 message,
-                target_user_id=getattr(message.author, "id", 0),
+                target_user_id=user_id,
             )
         self.save_bot_state()
 
@@ -5859,6 +5984,7 @@ class PokéTwoNamingBot(commands.Cog):
             remove_caught_dex_entry(self, message)
             self.track_incense(message)
             await self.maybe_pause_after_incense_purchase(message)
+            await self.handle_event_evolve_list(message)
             await self.handle_event_quest_message(
                 message,
                 send_helper=True,
@@ -5941,7 +6067,6 @@ class PokéTwoNamingBot(commands.Cog):
     @commands.Cog.listener()
     async def on_message_edit(self, before, after):
         """Update incense state when Pokétwo edits a status/countdown embed."""
-        del before
         if after.author.id == self.bot.user.id:
             return
         profile_tracking = getattr(self, "profile_tracking_service", None)
@@ -5956,9 +6081,12 @@ class PokéTwoNamingBot(commands.Cog):
         if after.author.id == POKETWO_BOT_ID:
             self.track_incense(after)
             await self.maybe_pause_after_incense_purchase(after)
+            before_is_task = re.search(
+                r"(?i)\bTasks?\b", self.event_message_text(before)
+            )
             await self.handle_event_quest_message(
                 after,
-                send_helper=False,
+                send_helper=not bool(before_is_task),
             )
             if after.guild and self.bot_state.get("guild_settings", {}).get(
                 str(after.guild.id), {}

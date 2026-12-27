@@ -8,7 +8,9 @@ from discord.ext.commands.view import StringView
 
 from bot import (
     EventQuestView,
+    EventQuestReplyView,
     EventQuestCountCycleButton,
+    EVENT_EVOLVE_FILTER,
     POKETWO_BOT_ID,
     PokéTwoNamingBot,
     QuestPingView,
@@ -64,6 +66,218 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
                 send_message=AsyncMock(),
             ),
         )
+
+    async def test_event_reply_shows_non_catch_quests_and_remaining_commands(self):
+        source = SimpleNamespace(author=SimpleNamespace(id=456, bot=False))
+        channel = SimpleNamespace(send=AsyncMock())
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            guild=SimpleNamespace(id=123),
+            channel=channel,
+            content="",
+            embeds=[
+                discord.Embed(
+                    title="Showdown Tasks (4/6)",
+                    description=(
+                        "❄ Evolve 10 pokémon (2/10)\n"
+                        "❄ Release 11 pokémon (0/11)"
+                    ),
+                )
+            ],
+            reference=SimpleNamespace(resolved=source),
+        )
+
+        await self.cog.handle_event_quest_message(message)
+
+        sent = channel.send.await_args.kwargs
+        self.assertIn("Evolve 10 pokémon (2/10)", sent["content"])
+        self.assertIn("Release 11 pokémon (0/11)", sent["content"])
+        self.assertNotIn("Showdown Tasks (4/6)", sent["content"])
+        self.assertIn("--lim 11", sent["content"])
+        self.assertIn("--lim 8", sent["content"])
+        self.assertIn("Helper On", [button.label for button in sent["view"].children])
+
+    async def test_completed_non_catch_quests_have_no_commands(self):
+        source = SimpleNamespace(author=SimpleNamespace(id=456, bot=False))
+        channel = SimpleNamespace(send=AsyncMock())
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            guild=SimpleNamespace(id=123),
+            channel=channel,
+            content="",
+            embeds=[
+                discord.Embed(
+                    title="Showdown Tasks",
+                    description="✅ ~~Evolve 7 pokémon (7/7)~~\n"
+                    "✅ ~~Release 13 pokémon (13/13)~~",
+                )
+            ],
+            reference=SimpleNamespace(resolved=source),
+        )
+
+        await self.cog.handle_event_quest_message(message)
+
+        content = channel.send.await_args.kwargs["content"]
+        self.assertIn("Evolve 7 pokémon (7/7)", content)
+        self.assertIn("Release 13 pokémon (13/13)", content)
+        self.assertNotIn("**Release:**", content)
+        self.assertNotIn("**Evolve:**", content)
+
+    async def test_quest_snapshots_are_isolated_by_user(self):
+        channel = SimpleNamespace(send=AsyncMock())
+        for user_id, description in (
+            (456, "❄ Catch 8 pokémon from the Alola region (0/8)"),
+            (789, "❄ Release 10 pokémon (7/10)"),
+        ):
+            message = SimpleNamespace(
+                author=SimpleNamespace(id=POKETWO_BOT_ID),
+                guild=SimpleNamespace(id=123),
+                channel=channel,
+                content="",
+                embeds=[discord.Embed(title="Showdown Tasks", description=description)],
+                reference=SimpleNamespace(
+                    resolved=SimpleNamespace(
+                        author=SimpleNamespace(id=user_id, bot=False)
+                    )
+                ),
+            )
+            await self.cog.handle_event_quest_message(message)
+
+        self.assertEqual(
+            self.cog.event_helper_snapshot(123, 456)["catch_goals"][0]["requirement"],
+            {"kind": "region", "value": "Alola"},
+        )
+        self.assertEqual(self.cog.event_helper_snapshot(123, 789)["release_remaining"], 3)
+        self.assertEqual(self.cog.event_helper_snapshot(123, 789)["catch_goals"], [])
+
+    async def test_evolve_search_result_replies_with_listed_numbers(self):
+        channel = SimpleNamespace(send=AsyncMock())
+        request = SimpleNamespace(
+            author=SimpleNamespace(id=456, bot=False),
+            content=f"<@{POKETWO_BOT_ID}> p {EVENT_EVOLVE_FILTER} --lim 2",
+        )
+        message = SimpleNamespace(
+            channel=channel,
+            content="",
+            embeds=[
+                discord.Embed(
+                    title="Your pokémon",
+                    description="`38363` Scatterbug ♀ · Lvl. 10\n"
+                    "`27660` Metapod ♀ · Lvl. 34",
+                )
+            ],
+            reference=SimpleNamespace(resolved=request),
+        )
+
+        await self.cog.handle_event_evolve_list(message)
+
+        sent = channel.send.await_args.kwargs
+        self.assertEqual(
+            sent["content"],
+            f"**Evolve:**\n`<@{POKETWO_BOT_ID}> evolve 38363 27660`",
+        )
+        self.assertIs(sent["reference"], message)
+
+    async def test_unrelated_pokemon_list_does_not_send_evolve_command(self):
+        channel = SimpleNamespace(send=AsyncMock())
+        request = SimpleNamespace(
+            author=SimpleNamespace(id=456, bot=False), content="@Pokétwo p"
+        )
+        message = SimpleNamespace(
+            channel=channel,
+            content="",
+            embeds=[discord.Embed(title="Your pokémon", description="`123` Pikachu")],
+            reference=SimpleNamespace(resolved=request),
+        )
+
+        await self.cog.handle_event_evolve_list(message)
+
+        channel.send.assert_not_awaited()
+
+    async def test_helper_on_starts_the_owners_quest_settings(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {
+                "catch_goals": [
+                    {
+                        "text": "Catch 1 pokémon (1/1)",
+                        "target": 1,
+                        "progress": 1,
+                        "complete": True,
+                        "requirement": {"kind": "generic", "value": None},
+                    },
+                    {
+                        "text": "Catch 8 grass-type pokémon (0/8)",
+                        "target": 8,
+                        "progress": 0,
+                        "complete": False,
+                        "requirement": {"kind": "type", "value": "grass"},
+                    }
+                ]
+            }
+        }
+        view = EventQuestReplyView(self.cog, 123, 456)
+        interaction = self.interaction()
+
+        self.assertTrue(await view.interaction_check(interaction))
+        await view.helper_on.callback(interaction)
+
+        settings = self.cog.event_helper_settings(123, 456)
+        self.assertTrue(settings["enabled"])
+        self.assertEqual(settings["catch_count"], 1)
+        self.assertIn("Bulbasaur", self.cog.bot_state["collections"]["123"]["456"])
+        interaction.response.send_message.assert_awaited_once()
+        other = self.interaction(789)
+        self.assertFalse(await view.interaction_check(other))
+        self.assertNotIn("789", self.cog.bot_state["quest_helpers"]["123"])
+
+    async def test_spawn_message_does_not_send_event_reply(self):
+        channel = SimpleNamespace(send=AsyncMock())
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            guild=SimpleNamespace(id=123),
+            channel=channel,
+            content="",
+            embeds=[
+                discord.Embed(
+                    title="A wild pokémon has appeared!",
+                    description="Guess the pokémon and type catch to catch it!",
+                )
+            ],
+        )
+
+        await self.cog.handle_event_quest_message(message)
+
+        channel.send.assert_not_awaited()
+
+    async def test_edited_task_page_gets_one_reply(self):
+        self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
+        self.cog.bot_state["guild_settings"] = {}
+        self.cog.track_incense = Mock()
+        self.cog.maybe_pause_after_incense_purchase = AsyncMock()
+        channel = SimpleNamespace(send=AsyncMock())
+        before = SimpleNamespace(content="", embeds=[discord.Embed(title="Event")])
+        after = SimpleNamespace(
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            guild=SimpleNamespace(id=123),
+            channel=channel,
+            content="",
+            embeds=[
+                discord.Embed(
+                    title="Showdown Tasks",
+                    description="❄ Release 10 pokémon (7/10)",
+                )
+            ],
+            reference=SimpleNamespace(
+                resolved=SimpleNamespace(author=SimpleNamespace(id=456, bot=False))
+            ),
+        )
+
+        await PokéTwoNamingBot.on_message_edit(self.cog, before, after)
+        await PokéTwoNamingBot.on_message_edit(self.cog, after, after)
+
+        channel.send.assert_awaited_once()
+        self.assertIn("--lim 3", channel.send.await_args.kwargs["content"])
 
     async def invoke_ping_command(self, command, arguments=""):
         ctx = SimpleNamespace(
@@ -392,15 +606,17 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         self.cog.sync_global_change = Mock()
         self.cog.bot_state["collections"]["123"] = {"456": ["Pikachu"]}
         self.cog.bot_state["event_quest_snapshots"]["123"] = {
-            "catch_goals": [
-                {
-                    "text": "Catch 12 ground-type Pokémon (0/12)",
-                    "target": 12,
-                    "progress": 0,
-                    "complete": False,
-                    "requirement": {"kind": "type", "value": "ground"},
-                }
-            ]
+            "456": {
+                "catch_goals": [
+                    {
+                        "text": "Catch 12 ground-type Pokémon (0/12)",
+                        "target": 12,
+                        "progress": 0,
+                        "complete": False,
+                        "requirement": {"kind": "type", "value": "ground"},
+                    }
+                ]
+            },
         }
 
         view = EventQuestView(self.cog, self.user_id, 123)
@@ -471,6 +687,9 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
             content="",
             embeds=[embed],
             author=SimpleNamespace(id=987654),
+            reference=SimpleNamespace(
+                resolved=SimpleNamespace(author=SimpleNamespace(id=456, bot=False))
+            ),
         )
 
         await self.cog.handle_event_quest_message(message)
@@ -478,24 +697,8 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         channel.send.assert_awaited_once()
         sent = channel.send.await_args.kwargs
         self.assertNotIn("embed", sent)
-        self.assertIsInstance(sent["view"], discord.ui.LayoutView)
-        container = sent["view"].children[0]
-        self.assertIsInstance(container, discord.ui.Container)
-        self.assertTrue(
-            any(
-                isinstance(item, discord.ui.ActionRow)
-                and any(
-                    isinstance(button, discord.ui.Button)
-                    for button in item.children
-                )
-                for item in container.children
-            )
-        )
-        self.assertIsInstance(
-            event_quest_count_button(sent["view"]),
-            EventQuestCountCycleButton,
-        )
-        self.assertTrue(sent["view"].to_components())
+        self.assertIsInstance(sent["view"], EventQuestReplyView)
+        self.assertIs(sent["reference"], message)
 
     async def test_user_ev_q_sends_event_helper_immediately(self):
         self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
@@ -547,6 +750,9 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
             channel=channel,
             content="",
             embeds=[embed],
+            reference=SimpleNamespace(
+                resolved=SimpleNamespace(author=SimpleNamespace(id=456, bot=False))
+            ),
         )
 
         await PokéTwoNamingBot.on_message(self.cog, message)
@@ -554,7 +760,7 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         channel.send.assert_awaited_once()
         sent = channel.send.await_args.kwargs
         self.assertNotIn("embed", sent)
-        self.assertIsInstance(sent["view"], discord.ui.LayoutView)
+        self.assertIsInstance(sent["view"], EventQuestReplyView)
 
     async def test_poketwo_component_task_card_sends_event_helper_reply(self):
         self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
@@ -586,13 +792,18 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
             content="",
             embeds=[],
             components=[card],
+            reference=SimpleNamespace(
+                resolved=SimpleNamespace(author=SimpleNamespace(id=456, bot=False))
+            ),
         )
 
         await PokéTwoNamingBot.on_message(self.cog, message)
 
         channel.send.assert_awaited_once()
-        self.assertIsInstance(channel.send.await_args.kwargs["view"], EventQuestView)
-        goals = self.cog.event_helper_snapshot(123)["catch_goals"]
+        self.assertIsInstance(
+            channel.send.await_args.kwargs["view"], EventQuestReplyView
+        )
+        goals = self.cog.event_helper_snapshot(123, 456)["catch_goals"]
         self.assertEqual(goals[-1]["requirement"], {"kind": "region", "value": "Alola"})
         self.assertEqual(goals[-1]["progress"], 0)
 
@@ -622,15 +833,17 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         self.cog.sync_global_change = Mock()
         self.cog.bot_state["collections"]["123"] = {"456": ["Bulbasaur"]}
         self.cog.bot_state["event_quest_snapshots"]["123"] = {
-            "catch_goals": [
-                {
-                    "text": "Catch 12 Pokémon (12/12)",
-                    "target": 12,
-                    "progress": 12,
-                    "complete": True,
-                    "requirement": {"kind": "generic", "value": None},
-                }
-            ]
+            "456": {
+                "catch_goals": [
+                    {
+                        "text": "Catch 12 Pokémon (12/12)",
+                        "target": 12,
+                        "progress": 12,
+                        "complete": True,
+                        "requirement": {"kind": "generic", "value": None},
+                    }
+                ]
+            },
         }
         settings = self.cog.event_helper_settings(123, self.user_id)
         settings["enabled"] = True
