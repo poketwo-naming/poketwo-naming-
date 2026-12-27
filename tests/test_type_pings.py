@@ -464,8 +464,8 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         channel.send.assert_awaited_once()
         sent = channel.send.await_args.kwargs
-        self.assertNotIn("embed", sent)
-        self.assertIn("Catch 25 Pokémon", sent["content"])
+        self.assertIsInstance(sent["embed"], discord.Embed)
+        self.assertIn("Quest Helper", sent["embed"].title)
         self.assertIsInstance(sent["view"], EventQuestView)
 
     async def test_user_ev_q_sends_event_helper_immediately(self):
@@ -524,8 +524,8 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         channel.send.assert_awaited_once()
         sent = channel.send.await_args.kwargs
-        self.assertNotIn("embed", sent)
-        self.assertIn("Catch Quests", sent["content"])
+        self.assertIsInstance(sent["embed"], discord.Embed)
+        self.assertIn("Quest Helper", sent["embed"].title)
         self.assertIsInstance(sent["view"], EventQuestView)
 
     async def test_event_helper_completed_goals_disable_helper_and_keep_existing_collection(self):

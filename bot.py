@@ -4320,42 +4320,19 @@ class PokéTwoNamingBot(commands.Cog):
         if guild_id is None:
             return
         helper = EventQuestView(self, target_user_id, guild_id)
-        snapshot = self.event_helper_snapshot(guild_id)
-        catch_goals = snapshot.get("catch_goals", [])
-        evolve_lines = snapshot.get("evolve", [])
-        release_lines = snapshot.get("release", [])
-        content_lines = []
-        if catch_goals:
-            content_lines.append("**Catch Quests**")
-            for goal in catch_goals:
-                icon = "✅" if goal["complete"] else "⚪"
-                progress = (
-                    "Complete"
-                    if goal["complete"]
-                    else f"{goal['progress']}/{goal['target']}"
-                )
-                content_lines.append(f"{icon} {goal['text']} — {progress}")
-        if evolve_lines or release_lines:
-            content_lines.append("**Non-Catch Quests**")
-            for line in dict.fromkeys([*release_lines, *evolve_lines]):
-                content_lines.append(line)
-        content_lines.extend(
-            [
-                "",
-                "**Quest Helper**",
-                "Import these quest targets into your collection and "
-                "use your configured active slots.",
-            ]
-        )
+        helper_embed = helper.build_embed()
         channel = getattr(message, "channel", None)
         if channel is None:
             return
-        await channel.send(
-            content="\n".join(content_lines),
-            view=helper,
-            reference=message,
-            mention_author=False,
-        )
+        try:
+            await channel.send(
+                embed=helper_embed,
+                view=helper,
+            )
+        except (discord.HTTPException, TypeError, AttributeError):
+            logging.getLogger(__name__).exception(
+                "Could not send Quest Helper card"
+            )
 
     async def handle_event_quest_message(
         self,
