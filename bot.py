@@ -4424,6 +4424,24 @@ class PokéTwoNamingBot(commands.Cog):
         parts.extend(component_text(getattr(message, "components", [])))
         return "\n".join(parts)
 
+    @staticmethod
+    def is_event_task_card(message) -> bool:
+        headings = [embed.title or "" for embed in message.embeds]
+        headings.extend(
+            text.split("\n", 1)[0]
+            for text in component_text(getattr(message, "components", []))
+        )
+        for heading in headings:
+            heading = re.sub(r"[*_`~#]", "", heading).strip()
+            if re.fullmatch(
+                r"(?:📋\ufe0f?\s*|<a?:[^>]+>\s*)?"
+                r"Showdown\s+Tasks\s*\(\s*\d+\s*/\s*\d+\s*\)",
+                heading,
+                re.IGNORECASE,
+            ):
+                return True
+        return False
+
     async def event_request_message(self, message):
         reference = getattr(message, "reference", None)
         if reference is None:
@@ -4475,9 +4493,9 @@ class PokéTwoNamingBot(commands.Cog):
     ) -> None:
         if message.guild is None:
             return
-        text = self.event_message_text(message)
-        if not re.search(r"(?i)\bTasks?\b", text):
+        if not self.is_event_task_card(message):
             return
+        text = self.event_message_text(message)
         source = await self.event_request_message(message)
         if source is None or getattr(source.author, "bot", False):
             logging.getLogger(__name__).warning(
@@ -6081,12 +6099,10 @@ class PokéTwoNamingBot(commands.Cog):
         if after.author.id == POKETWO_BOT_ID:
             self.track_incense(after)
             await self.maybe_pause_after_incense_purchase(after)
-            before_is_task = re.search(
-                r"(?i)\bTasks?\b", self.event_message_text(before)
-            )
+            before_is_task = self.is_event_task_card(before)
             await self.handle_event_quest_message(
                 after,
-                send_helper=not bool(before_is_task),
+                send_helper=not before_is_task,
             )
             if after.guild and self.bot_state.get("guild_settings", {}).get(
                 str(after.guild.id), {}

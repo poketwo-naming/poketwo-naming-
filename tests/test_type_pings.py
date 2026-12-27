@@ -107,7 +107,7 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
             content="",
             embeds=[
                 discord.Embed(
-                    title="Showdown Tasks",
+                    title="Showdown Tasks (4/6)",
                     description="✅ ~~Evolve 7 pokémon (7/7)~~\n"
                     "✅ ~~Release 13 pokémon (13/13)~~",
                 )
@@ -134,7 +134,9 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
                 guild=SimpleNamespace(id=123),
                 channel=channel,
                 content="",
-                embeds=[discord.Embed(title="Showdown Tasks", description=description)],
+                embeds=[
+                    discord.Embed(title="Showdown Tasks (2/6)", description=description)
+                ],
                 reference=SimpleNamespace(
                     resolved=SimpleNamespace(
                         author=SimpleNamespace(id=user_id, bot=False)
@@ -250,13 +252,60 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         channel.send.assert_not_awaited()
 
+    async def test_other_task_embeds_do_not_trigger_quest_reply(self):
+        channel = SimpleNamespace(send=AsyncMock())
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            guild=SimpleNamespace(id=123),
+            channel=channel,
+            content="",
+            embeds=[
+                discord.Embed(
+                    title="Daily Tasks (0/6)",
+                    description="Catch 5 pokémon (0/5)",
+                )
+            ],
+            reference=SimpleNamespace(
+                resolved=SimpleNamespace(author=SimpleNamespace(id=456, bot=False))
+            ),
+        )
+
+        await self.cog.handle_event_quest_message(message)
+
+        channel.send.assert_not_awaited()
+        self.assertEqual(self.cog.bot_state["event_quest_snapshots"], {})
+
+    async def test_showdown_task_text_in_unrelated_embed_is_not_a_card(self):
+        channel = SimpleNamespace(send=AsyncMock())
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            guild=SimpleNamespace(id=123),
+            channel=channel,
+            content="",
+            embeds=[
+                discord.Embed(
+                    title="Event news",
+                    description="Showdown Tasks (0/6)\nCatch 5 pokémon (0/5)",
+                )
+            ],
+            reference=SimpleNamespace(
+                resolved=SimpleNamespace(author=SimpleNamespace(id=456, bot=False))
+            ),
+        )
+
+        await self.cog.handle_event_quest_message(message)
+
+        channel.send.assert_not_awaited()
+
     async def test_edited_task_page_gets_one_reply(self):
         self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
         self.cog.bot_state["guild_settings"] = {}
         self.cog.track_incense = Mock()
         self.cog.maybe_pause_after_incense_purchase = AsyncMock()
         channel = SimpleNamespace(send=AsyncMock())
-        before = SimpleNamespace(content="", embeds=[discord.Embed(title="Event")])
+        before = SimpleNamespace(
+            content="", embeds=[discord.Embed(title="Daily Tasks (0/6)")]
+        )
         after = SimpleNamespace(
             author=SimpleNamespace(id=POKETWO_BOT_ID),
             guild=SimpleNamespace(id=123),
@@ -264,7 +313,7 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
             content="",
             embeds=[
                 discord.Embed(
-                    title="Showdown Tasks",
+                    title="Showdown Tasks (2/6)",
                     description="❄ Release 10 pokémon (7/10)",
                 )
             ],

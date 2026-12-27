@@ -8,13 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-event-non-catch-quests"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-showdown-task-trigger"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Event quest helper improved**\n"
-    "• Task replies now show non-catch quests, release and evolve commands, and a Helper On button.\n"
-    "• Matching evolve searches get a copyable command with the listed Pokémon numbers.\n"
-    "• Quest progress is kept separate per user, and spawn messages no longer trigger quest replies."
+    "**Event quest reply trigger fixed**\n"
+    "• The Quest Helper reply now appears only for Pokétwo's Showdown Tasks card."
 )
 
 
