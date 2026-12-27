@@ -452,6 +452,25 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Catch 25 Pokémon", sent["embed"].fields[-1].value)
         self.assertIsInstance(sent["view"], EventQuestView)
 
+    async def test_user_ev_q_sends_event_helper_immediately(self):
+        self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
+        channel = SimpleNamespace(send=AsyncMock())
+        guild = SimpleNamespace(id=123)
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=456),
+            guild=guild,
+            channel=channel,
+            content="@Pokétwo ev q",
+            embeds=[],
+        )
+
+        await PokéTwoNamingBot.on_message(self.cog, message)
+
+        channel.send.assert_awaited_once()
+        sent = channel.send.await_args.kwargs
+        self.assertIsInstance(sent["embed"], discord.Embed)
+        self.assertIsInstance(sent["view"], EventQuestView)
+
     async def test_poketwo_on_message_sends_event_helper_reply(self):
         self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
         self.cog.bot_state["guild_settings"] = {}

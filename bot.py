@@ -4325,6 +4325,62 @@ class PokéTwoNamingBot(commands.Cog):
                     temporary.pop(name, None)
         self.sync_global_change(guild_id, user_id, "collection")
 
+    async def send_event_helper_card(
+        self,
+        message,
+        *,
+        target_user_id: int = 0,
+    ) -> None:
+        """Send the Quest Helper card beneath a Pokétwo or v!event request."""
+        guild_id = getattr(getattr(message, "guild", None), "id", None)
+        if guild_id is None:
+            return
+        helper = EventQuestView(self, target_user_id, guild_id)
+        helper_embed = helper.build_embed()
+        snapshot = self.event_helper_snapshot(guild_id)
+        catch_goals = snapshot.get("catch_goals", [])
+        evolve_lines = snapshot.get("evolve", [])
+        release_lines = snapshot.get("release", [])
+        if catch_goals:
+            lines = []
+            for index, goal in enumerate(catch_goals, 1):
+                icon = "✅" if goal["complete"] else "⚪"
+                progress = "Complete" if goal["complete"] else (
+                    f"{goal['progress']}/{goal['target']}"
+                )
+                lines.append(f"{icon} **{index}.** {goal['text']} — {progress}")
+            helper_embed.add_field(
+                name="Catch Quests",
+                value="\n".join(lines[:10])[:1024],
+                inline=False,
+            )
+        if evolve_lines:
+            helper_embed.add_field(
+                name="Evolve",
+                value="\n".join(dict.fromkeys(evolve_lines))[:1024],
+                inline=False,
+            )
+        if release_lines:
+            helper_embed.add_field(
+                name="Release",
+                value="\n".join(dict.fromkeys(release_lines))[:1024],
+                inline=False,
+            )
+        channel = getattr(message, "channel", None)
+        if channel is None:
+            return
+        try:
+            await channel.send(
+                embed=helper_embed,
+                view=helper,
+                reference=message,
+                mention_author=False,
+            )
+        except TypeError:
+            await channel.send(embed=helper_embed, view=helper)
+        except discord.HTTPException:
+            await channel.send(embed=helper_embed, view=helper)
+
     async def handle_event_quest_message(
         self,
         message,
@@ -4395,38 +4451,9 @@ class PokéTwoNamingBot(commands.Cog):
             if message_id is not None and str(message_id) in sent_ids:
                 self.save_bot_state()
                 return
-            helper = EventQuestView(self, 0, message.guild.id)
-            helper_embed = helper.build_embed()
-            if catch_goals:
-                lines = []
-                for index, goal in enumerate(catch_goals, 1):
-                    icon = "✅" if goal["complete"] else "⚪"
-                    progress = (
-                        "Complete"
-                        if goal["complete"]
-                        else f"{goal['progress']}/{goal['target']}"
-                    )
-                    lines.append(f"{icon} **{index}.** {goal['text']} — {progress}")
-                helper_embed.add_field(
-                    name="Catch Quests",
-                    value="\n".join(lines[:10])[:1024],
-                    inline=False,
-                )
-            if evolve_lines:
-                helper_embed.add_field(
-                    name="Evolve",
-                    value="\n".join(dict.fromkeys(evolve_lines))[:1024],
-                    inline=False,
-                )
-            if release_lines:
-                helper_embed.add_field(
-                    name="Release",
-                    value="\n".join(dict.fromkeys(release_lines))[:1024],
-                    inline=False,
-                )
-            await message.channel.send(
-                embed=helper_embed,
-                view=helper,
+            await self.send_event_helper_card(
+                message,
+                target_user_id=getattr(message.author, "id", 0),
             )
             if message_id is not None:
                 sent_ids.append(str(message_id))
@@ -5890,6 +5917,15 @@ class PokéTwoNamingBot(commands.Cog):
         if re.fullmatch(r"[hH]!grab\s*", message.content):
             ctx = await self.bot.get_context(message)
             await self.grab_reserves(ctx, h_mode=True)
+            return
+        if (
+            re.search(r"(?i)@?\bPok[eé]two\b", message.content or "")
+            and re.search(r"(?i)\bev\s+q\b", message.content or "")
+        ):
+            await self.send_event_helper_card(
+                message,
+                target_user_id=getattr(message.author, "id", 0),
+            )
             return
         if message.guild is not None:
             await self.handle_event_quest_message(
@@ -7454,23 +7490,10 @@ class PokéTwoNamingBot(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Event quest helper can only be used inside a server.")
             return
-        snapshot = self.event_helper_snapshot(ctx.guild.id)
-        if snapshot:
-            lines = []
-            for goal in snapshot.get("catch_goals", []):
-                lines.append(goal["text"])
-            for key in ("evolve", "release"):
-                if key in snapshot:
-                    lines.extend(snapshot[key])
-            description = "\n".join(lines) if lines else "Run `@Pokétwo ev q` to load event quests."
-            task_embed = discord.Embed(
-                title="Event Tasks",
-                description=description,
-                color=discord.Color.blurple(),
-            )
-            await ctx.send(embed=task_embed)
-        view = EventQuestView(self, ctx.author.id, ctx.guild.id)
-        await ctx.send(embed=view.build_embed(), view=view)
+        await self.send_event_helper_card(
+            ctx.message,
+            target_user_id=ctx.author.id,
+        )
 
     @commands.command(name="questping", aliases=["qp"])
     async def quest_ping_command(self, ctx, *regions: str):
