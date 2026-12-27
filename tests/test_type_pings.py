@@ -18,6 +18,16 @@ from bot import (
 )
 
 
+def event_quest_count_button(view):
+    container = view.children[0]
+    return next(
+        item.accessory
+        for item in container.children
+        if isinstance(item, discord.ui.Section)
+        and isinstance(item.accessory, EventQuestCountCycleButton)
+    )
+
+
 class TypePingTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.cog = PokéTwoNamingBot.__new__(PokéTwoNamingBot)
@@ -394,31 +404,34 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         }
 
         view = EventQuestView(self.cog, self.user_id, 123)
+        self.assertLessEqual(len(view.children[0].children), 10)
+        self.assertTrue(view.to_components())
         await view.toggle_helper(self.interaction())
-        cycle = next(
-            child
-            for child in view.children
-            if isinstance(child, EventQuestCountCycleButton)
-        )
+        cycle = event_quest_count_button(view)
         await cycle.callback(self.interaction())
 
         settings = self.cog.event_helper_settings(123, self.user_id)
         self.assertTrue(settings["enabled"])
         self.assertEqual(settings["catch_count"], 1)
-        cycle = next(
-            child
-            for child in view.children
-            if isinstance(child, EventQuestCountCycleButton)
-        )
+        cycle = event_quest_count_button(view)
         await cycle.callback(self.interaction())
         self.assertEqual(
             self.cog.event_helper_settings(123, self.user_id)["catch_count"],
             2,
         )
-        embed = view.build_embed()
-        self.assertIn("Running", embed.footer.text)
+        container = view.children[0]
+        text = "\n".join(
+            item.content
+            for item in container.children
+            if isinstance(item, discord.ui.TextDisplay)
+        )
+        self.assertIn("Quest Status:** Running", text)
         self.assertTrue(
-            any(field.name == "Catch Quests:" for field in embed.fields)
+            any(
+                isinstance(item, discord.ui.TextDisplay)
+                and "Catch Quests:" in item.content
+                for item in container.children
+            )
         )
 
         await view.stop(self.interaction())
@@ -464,9 +477,25 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         channel.send.assert_awaited_once()
         sent = channel.send.await_args.kwargs
-        self.assertIsInstance(sent["embed"], discord.Embed)
-        self.assertIn("Quest Helper", sent["embed"].title)
-        self.assertIsInstance(sent["view"], EventQuestView)
+        self.assertNotIn("embed", sent)
+        self.assertIsInstance(sent["view"], discord.ui.LayoutView)
+        container = sent["view"].children[0]
+        self.assertIsInstance(container, discord.ui.Container)
+        self.assertTrue(
+            any(
+                isinstance(item, discord.ui.ActionRow)
+                and any(
+                    isinstance(button, discord.ui.Button)
+                    for button in item.children
+                )
+                for item in container.children
+            )
+        )
+        self.assertIsInstance(
+            event_quest_count_button(sent["view"]),
+            EventQuestCountCycleButton,
+        )
+        self.assertTrue(sent["view"].to_components())
 
     async def test_user_ev_q_sends_event_helper_immediately(self):
         self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
@@ -524,9 +553,8 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         channel.send.assert_awaited_once()
         sent = channel.send.await_args.kwargs
-        self.assertIsInstance(sent["embed"], discord.Embed)
-        self.assertIn("Quest Helper", sent["embed"].title)
-        self.assertIsInstance(sent["view"], EventQuestView)
+        self.assertNotIn("embed", sent)
+        self.assertIsInstance(sent["view"], discord.ui.LayoutView)
 
     async def test_event_helper_completed_goals_disable_helper_and_keep_existing_collection(self):
         self.cog.sync_global_change = Mock()

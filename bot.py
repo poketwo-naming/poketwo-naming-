@@ -1174,7 +1174,7 @@ class QuestPingView(discord.ui.View):
         )
 
 
-class EventQuestView(discord.ui.View):
+class EventQuestView(discord.ui.LayoutView):
     """Controls for the Pokétwo event quest helper."""
 
     def __init__(self, cog, user_id: int, guild_id: int):
@@ -1182,61 +1182,58 @@ class EventQuestView(discord.ui.View):
         self.cog = cog
         self.user_id = user_id
         self.guild_id = guild_id
-        self.refresh_buttons()
+        self.refresh_components()
 
-    def build_embed(self) -> discord.Embed:
+    def build_container(self) -> discord.ui.Container:
         settings = self.cog.event_helper_settings(self.guild_id, self.user_id)
         count = int(settings.get("catch_count", 0))
         paused = bool(settings.get("paused", False))
         enabled = bool(settings.get("enabled", False))
         snapshot = self.cog.event_helper_snapshot(self.guild_id)
         catch_goals = snapshot.get("catch_goals", [])
-        embed = discord.Embed(
-            title="Quest Helper",
-            description=(
-                "Show your Pokétwo quest card and press Start Quest Helper. "
-                "Stop or pause pings below and resume when ready."
-            ),
-            color=discord.Color.blurple(),
-        )
-        active = "All" if count == 10 else str(count) if count else "None"
         state = "Paused" if paused else "Running" if enabled else "Off"
-        current_goal = catch_goals[0]["text"] if catch_goals else "No active catch quest"
-        embed.add_field(
-            name="Current quest:",
-            value=current_goal,
-            inline=False,
+        current_goal = (
+            catch_goals[0]["text"] if catch_goals else "No active catch quest"
         )
-        embed.add_field(
-            name="Active Quests:",
-            value=f"{active} Active",
-            inline=True,
+        container = discord.ui.Container(accent_colour=discord.Color.blurple())
+        container.add_item(
+            discord.ui.TextDisplay(
+                "## Quest Helper\n"
+                "Show your Pokétwo quest card and press **Start Quest Helper**. "
+                "Stop or pause pings below, and resume when ready."
+            )
         )
-        embed.add_field(
-            name="Quest Status:",
-            value=state,
-            inline=True,
+        controls = discord.ui.ActionRow()
+        controls.add_item(EventQuestStopButton(self))
+        controls.add_item(EventQuestPauseButton(self, paused))
+        controls.add_item(EventQuestHelperToggleButton(self, enabled))
+        container.add_item(controls)
+        container.add_item(discord.ui.Separator())
+        container.add_item(
+            discord.ui.TextDisplay(
+                f"**Current quest:** {current_goal}\n**Quest Status:** {state}"
+            )
         )
-        embed.add_field(
-            name="Ping Level",
-            value="Choose a preset or custom target across active quests. "
-                  "Actual pings vary with activity.",
-            inline=False,
+        container.add_item(
+            discord.ui.Section(
+                "**Active Quests**\n"
+                "Choose how many quests to receive pings for at once.",
+                accessory=EventQuestCountCycleButton(self, count),
+            )
         )
-        embed.add_field(
-            name="Low Competition Mode",
-            value="Disabled",
-            inline=True,
+        container.add_item(
+            discord.ui.TextDisplay(
+                "**Ping Level**\n"
+                "Choose a preset or custom target across active quests. "
+                "Actual pings vary with activity."
+            )
         )
-        embed.add_field(
-            name="Ping Scope",
-            value="Scope: Global",
-            inline=True,
-        )
-        embed.add_field(
-            name="Pokémon Pings",
-            value="Block Pokémon\nCustom Pokémon",
-            inline=False,
+        container.add_item(
+            discord.ui.TextDisplay(
+                "**Low Competition Mode:** Disabled\n"
+                "**Ping Scope:** Scope: Global\n"
+                "**Pokémon Pings:** Block Pokémon · Custom Pokémon"
+            )
         )
         if catch_goals:
             lines = []
@@ -1248,31 +1245,26 @@ class EventQuestView(discord.ui.View):
                     else f"{goal['progress']}/{goal['target']}"
                 )
                 lines.append(f"{icon} {goal['text']} · {progress}")
-            embed.add_field(
-                name="Catch Quests:",
-                value="\n".join(lines[:10])[:1024],
-                inline=False,
+            container.add_item(discord.ui.Separator())
+            container.add_item(
+                discord.ui.TextDisplay(
+                    "**Catch Quests:**\n" + "\n".join(lines[:10])
+                )
             )
-        embed.set_footer(text=f"Quest Helper · {state}")
-        return embed
-
-    def refresh_buttons(self) -> None:
-        self.clear_items()
-        settings = self.cog.event_helper_settings(self.guild_id, self.user_id)
-        count = int(settings.get("catch_count", 0))
-        paused = bool(settings.get("paused", False))
-        enabled = bool(settings.get("enabled", False))
-        self.add_item(EventQuestStopButton(self))
-        self.add_item(EventQuestPauseButton(self, paused))
-        self.add_item(EventQuestHelperToggleButton(self, enabled))
-        self.add_item(EventQuestCountCycleButton(self, count))
+        navigation = discord.ui.ActionRow()
         for label in (
             "View Quest Order",
             "Completion Pings",
             "Quest Tools",
             "Spawn Rates",
         ):
-            self.add_item(EventQuestNavigationButton(self, label))
+            navigation.add_item(EventQuestNavigationButton(self, label))
+        container.add_item(navigation)
+        return container
+
+    def refresh_components(self) -> None:
+        self.clear_items()
+        self.add_item(self.build_container())
 
     async def set_count(self, interaction: discord.Interaction, count: int) -> None:
         self.user_id = interaction.user.id
@@ -1281,8 +1273,8 @@ class EventQuestView(discord.ui.View):
             interaction.user.id,
             count,
         )
-        self.refresh_buttons()
-        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+        self.refresh_components()
+        await interaction.response.edit_message(view=self)
 
     async def toggle_pause(self, interaction: discord.Interaction) -> None:
         self.user_id = interaction.user.id
@@ -1290,8 +1282,8 @@ class EventQuestView(discord.ui.View):
             self.guild_id,
             interaction.user.id,
         )
-        self.refresh_buttons()
-        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+        self.refresh_components()
+        await interaction.response.edit_message(view=self)
 
     async def toggle_helper(self, interaction: discord.Interaction) -> None:
         self.user_id = interaction.user.id
@@ -1299,8 +1291,8 @@ class EventQuestView(discord.ui.View):
             self.guild_id,
             interaction.user.id,
         )
-        self.refresh_buttons()
-        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+        self.refresh_components()
+        await interaction.response.edit_message(view=self)
 
     async def stop(self, interaction: discord.Interaction) -> None:
         self.user_id = interaction.user.id
@@ -1308,17 +1300,16 @@ class EventQuestView(discord.ui.View):
             self.guild_id,
             interaction.user.id,
         )
-        self.refresh_buttons()
-        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+        self.refresh_components()
+        await interaction.response.edit_message(view=self)
 
 
 class EventQuestCountCycleButton(discord.ui.Button):
     def __init__(self, owner: EventQuestView, count: int):
         label = "All" if count == 10 else str(count or 1)
         super().__init__(
-            label=f"Active Quests: {label}",
+            label=f"{label} Active",
             style=discord.ButtonStyle.primary,
-            row=1,
         )
         self.owner = owner
         self.count = count
@@ -1336,9 +1327,12 @@ class EventQuestCountCycleButton(discord.ui.Button):
 class EventQuestHelperToggleButton(discord.ui.Button):
     def __init__(self, owner: EventQuestView, enabled: bool):
         super().__init__(
-            label="Helper Off" if enabled else "Helper On",
-            style=discord.ButtonStyle.danger if enabled else discord.ButtonStyle.primary,
-            row=0,
+            label="Disable Quest Helper" if enabled else "Start Quest Helper",
+            style=(
+                discord.ButtonStyle.secondary
+                if enabled
+                else discord.ButtonStyle.primary
+            ),
         )
         self.owner = owner
 
@@ -1351,7 +1345,6 @@ class EventQuestPauseButton(discord.ui.Button):
         super().__init__(
             label="Resume Pings" if paused else "Pause Pings",
             style=discord.ButtonStyle.secondary,
-            row=0,
         )
         self.owner = owner
 
@@ -1364,7 +1357,6 @@ class EventQuestNavigationButton(discord.ui.Button):
         super().__init__(
             label=label,
             style=discord.ButtonStyle.primary,
-            row=1,
         )
         self.owner = owner
         self.action = label
@@ -1419,7 +1411,6 @@ class EventQuestStopButton(discord.ui.Button):
         super().__init__(
             label="Stop Pings",
             style=discord.ButtonStyle.danger,
-            row=0,
         )
         self.owner = owner
 
@@ -4324,28 +4315,15 @@ class PokéTwoNamingBot(commands.Cog):
         *,
         target_user_id: int = 0,
     ) -> None:
-        """Send plain quest text and helper controls beneath the Pokétwo quest embed."""
+        """Send the Quest Helper card with its controls contained in the layout."""
         guild_id = getattr(getattr(message, "guild", None), "id", None)
         if guild_id is None:
             return
         helper = EventQuestView(self, target_user_id, guild_id)
-        helper_embed = helper.build_embed()
         channel = getattr(message, "channel", None)
         if channel is None:
             return
-        try:
-            await channel.send(
-                embed=helper_embed,
-                view=helper,
-            )
-        except (discord.HTTPException, TypeError, AttributeError):
-            logging.getLogger(__name__).exception(
-                "Could not send Quest Helper card"
-            )
-            await channel.send(
-                content="**Quest Helper**",
-                view=helper,
-            )
+        await channel.send(view=helper)
 
     async def handle_event_quest_message(
         self,
@@ -7447,10 +7425,7 @@ class PokéTwoNamingBot(commands.Cog):
             ctx.author.id,
             ctx.guild.id,
         )
-        await ctx.send(
-            embed=view.build_embed(),
-            view=view,
-        )
+        await ctx.send(view=view)
 
     @commands.command(name="questping", aliases=["qp"])
     async def quest_ping_command(self, ctx, *regions: str):
