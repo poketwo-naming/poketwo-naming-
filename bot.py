@@ -1191,35 +1191,49 @@ class EventQuestView(discord.ui.View):
         enabled = bool(settings.get("enabled", False))
         snapshot = self.cog.event_helper_snapshot(self.guild_id)
         catch_goals = snapshot.get("catch_goals", [])
-
-        description = []
-        description.append(
-            "Quest Helper: **On**" if enabled else "Quest Helper: **Off**"
+        embed = discord.Embed(
+            title="Quest Helper",
+            description="Track the current Pokétwo quests and choose which catch quests trigger helper pings.",
+            color=discord.Color.blurple(),
         )
-        description.append(
-            "Catch quests active: **All**"
-            if count == 10
-            else f"Catch quests active: **{count if count else 'None'}**"
+        active = "All" if count == 10 else str(count) if count else "None"
+        state = "Paused" if paused else "Running" if enabled else "Off"
+        embed.add_field(
+            name="Current quest",
+            value=(
+                catch_goals[0]["text"]
+                if catch_goals
+                else "Run `@Pokétwo ev q` to load event quests."
+            ),
+            inline=False,
         )
-        description.append("Status: **Paused**" if paused else "Status: **Running**")
+        embed.add_field(
+            name="Active Quests",
+            value=f"{active} catch quest{'s' if count != 1 else ''}",
+            inline=True,
+        )
+        embed.add_field(
+            name="Quest Status",
+            value=state,
+            inline=True,
+        )
         if catch_goals:
-            description.append("")
-            for index, goal in enumerate(catch_goals[:5], 1):
-                status = (
-                    "complete"
+            lines = []
+            for goal in catch_goals:
+                icon = "✅" if goal["complete"] else "⚪"
+                progress = (
+                    "Complete"
                     if goal["complete"]
                     else f"{goal['progress']}/{goal['target']}"
                 )
-                description.append(f"{index}. {goal['text']} ({status})")
-        else:
-            description.append("")
-            description.append("Run `@Pokétwo ev q` to load catch quests.")
-
-        return discord.Embed(
-            title="Quest Helper",
-            description="\n".join(description),
-            color=discord.Color.blurple(),
-        )
+                lines.append(f"{icon} {goal['text']} — {progress}")
+            embed.add_field(
+                name="Catch Quests",
+                value="\n".join(lines[:10])[:1024],
+                inline=False,
+            )
+        embed.set_footer(text=f"Quest Helper: {state}")
+        return embed
 
     def refresh_buttons(self) -> None:
         self.clear_items()
@@ -4068,16 +4082,26 @@ class PokéTwoNamingBot(commands.Cog):
         for line in text.splitlines():
             clean = re.sub(r"<[^>]+>", "", line)
             clean = re.sub(r"\*+", "", clean).strip()
+            clean = re.sub(r"^[✅☐❌⚪]+\s*", "", clean).strip()
             match = re.search(
-                r"(?i)\bCatch\s+(\d+)\s+(.+?)(?:\bPokémon\b|\bPokemon\b|$)",
+                r"(?i)\bCatch\s+(\d+)\s*(.+?)\s*(?:Pokémon|Pokemon)\b",
                 clean,
             )
             if not match:
                 continue
             target = int(match.group(1))
             remainder = match.group(2).strip(" :-")
-            progress_match = re.search(r"(\d+)\s*(?:/|of)\s*(\d+)", clean)
-            progress = int(progress_match.group(1)) if progress_match else 0
+            progress_match = re.search(
+                r"\(\s*(\d+)\s*/\s*(\d+)\s*\)",
+                clean,
+            )
+            if progress_match:
+                progress = int(progress_match.group(1))
+                parsed_target = int(progress_match.group(2))
+                target = parsed_target
+            else:
+                progress_match = re.search(r"\b(\d+)\s+of\s+(\d+)\b", clean)
+                progress = int(progress_match.group(1)) if progress_match else 0
             lower = clean.casefold()
 
             region_match = re.search(
@@ -4100,7 +4124,12 @@ class PokéTwoNamingBot(commands.Cog):
                 if pokemon_type in TYPE_NAMES:
                     requirement = {"kind": "type", "value": pokemon_type}
             else:
-                resolved = self.resolve_pokemon_name(remainder)
+                resolved = None
+                if remainder and hasattr(self, "class_names") and hasattr(
+                    self,
+                    "pokemon_aliases",
+                ):
+                    resolved = self.resolve_pokemon_name(remainder)
                 if resolved is not None:
                     requirement = {"kind": "pokemon", "value": resolved}
 
@@ -4205,7 +4234,12 @@ class PokéTwoNamingBot(commands.Cog):
                     temporary.pop(name, None)
         self.sync_global_change(guild_id, user_id, "collection")
 
-    async def handle_event_quest_message(self, message) -> None:
+    async def handle_event_quest_message(
+        self,
+        message,
+        *,
+        send_helper: bool = True,
+    ) -> None:
         if message.guild is None:
             return
         text_parts = [message.content or ""]
@@ -4260,30 +4294,19 @@ class PokéTwoNamingBot(commands.Cog):
                 continue
             self.sync_event_helper_collection(message.guild.id, uid)
 
-        task_embed = discord.Embed(
-            title=(
-                message.embeds[0].title
-                if message.embeds and message.embeds[0].title
-                else "Event Tasks"
-            ),
-            description=text[:4096],
-            color=discord.Color.blurple(),
-        )
-        await message.channel.send(
-            embed=task_embed,
-        )
-        await message.channel.send(
-            embed=EventQuestView(
-                self,
-                message.author.id if message.author.id else 0,
-                message.guild.id,
-            ).build_embed(),
-            view=EventQuestView(
-                self,
-                message.author.id if message.author.id else 0,
-                message.guild.id,
-            ),
-        )
+        if send_helper:
+            await message.channel.send(
+                embed=EventQuestView(
+                    self,
+                    0,
+                    message.guild.id,
+                ).build_embed(),
+                view=EventQuestView(
+                    self,
+                    0,
+                    message.guild.id,
+                ),
+            )
         self.save_bot_state()
 
     def quest_ping_regions(
@@ -5753,7 +5776,10 @@ class PokéTwoNamingBot(commands.Cog):
                 str(message.guild.id), {}
             ).get("starboard"):
                 await self.starboard_service.handle(message)
-            await self.handle_event_quest_message(message)
+            await self.handle_event_quest_message(
+                message,
+                send_helper=False,
+            )
             if message.guild and self.premium_tier(message.guild.id) is None:
                 return
             if (
@@ -5812,11 +5838,15 @@ class PokéTwoNamingBot(commands.Cog):
                 and getattr(getattr(message, "author", None), "id", None)
                 == POKETWO_BOT_ID
                 and getattr(message, "guild", None) is not None
-                and self.bot_state.get("guild_settings", {})
-                .get(str(message.guild.id), {})
-                .get("starboard")
             ):
-                await self.starboard_service.handle(message)
+                await self.handle_event_quest_message(message)
+                if (
+                    getattr(message, "guild", None) is not None
+                    and self.bot_state.get("guild_settings", {})
+                    .get(str(message.guild.id), {})
+                    .get("starboard")
+                ):
+                    await self.starboard_service.handle(message)
 
     @commands.Cog.listener()
     async def on_message_edit(self, before, after):

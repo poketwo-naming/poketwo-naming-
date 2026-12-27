@@ -398,12 +398,29 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         settings = self.cog.event_helper_settings(123, self.user_id)
         self.assertTrue(settings["enabled"])
         self.assertEqual(settings["catch_count"], 3)
-        self.assertIn("Quest Helper: **On**", view.build_embed().description)
+        embed = view.build_embed()
+        self.assertIn("Running", embed.footer.text)
+        self.assertIn("Catch Quests", embed.fields[3].name)
 
         await view.stop(self.interaction())
         settings = self.cog.event_helper_settings(123, self.user_id)
         self.assertFalse(settings["enabled"])
         self.assertEqual(settings["catch_count"], 0)
+
+    async def test_event_helper_parses_showdown_task_lines(self):
+        text = """Showdown Tasks (5/6)
+✅ Release 12 Pokémon (10/12)
+✅ Catch 25 Pokémon (13/25)
+⚪ Catch 6 ground-type Pokémon (0/6)
+⚪ Catch 8 Pokémon from the Alola region (0/8)"""
+
+        goals = self.cog.parse_event_catch_goals(text)
+
+        self.assertEqual(len(goals), 3)
+        self.assertEqual(goals[0]["target"], 25)
+        self.assertEqual(goals[0]["progress"], 13)
+        self.assertEqual(goals[1]["requirement"], {"kind": "type", "value": "ground"})
+        self.assertEqual(goals[2]["requirement"], {"kind": "region", "value": "Alola"})
 
     async def test_event_helper_completed_goals_disable_helper_and_keep_existing_collection(self):
         self.cog.sync_global_change = Mock()

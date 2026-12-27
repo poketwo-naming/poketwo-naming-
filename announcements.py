@@ -8,11 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-event-quest-helper"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-quest-helper-embed-fix"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Event Quest Helper added**\n"
-    "• Use `v!event` for event tasks and Quest Helper controls. Fixed Zygarde and Kubfu spawn naming."
+    "**Quest Helper embed fixed**\n"
+    "• Pokétwo quest commands now show catch quests directly under the styled Quest Helper embed. Fixed Luxray and Trevenant training."
 )
 
 
