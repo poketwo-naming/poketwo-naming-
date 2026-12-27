@@ -1174,6 +1174,161 @@ class QuestPingView(discord.ui.View):
         )
 
 
+class EventQuestView(discord.ui.View):
+    """Controls for the Pokétwo event quest helper."""
+
+    def __init__(self, cog, user_id: int, guild_id: int):
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.user_id = user_id
+        self.guild_id = guild_id
+        self.refresh_buttons()
+
+    def build_embed(self) -> discord.Embed:
+        settings = self.cog.event_helper_settings(self.guild_id, self.user_id)
+        count = int(settings.get("catch_count", 0))
+        paused = bool(settings.get("paused", False))
+        enabled = bool(settings.get("enabled", False))
+        snapshot = self.cog.event_helper_snapshot(self.guild_id)
+        catch_goals = snapshot.get("catch_goals", [])
+
+        description = []
+        description.append(
+            "Quest Helper: **On**" if enabled else "Quest Helper: **Off**"
+        )
+        description.append(
+            "Catch quests active: **All**"
+            if count == 10
+            else f"Catch quests active: **{count if count else 'None'}**"
+        )
+        description.append("Status: **Paused**" if paused else "Status: **Running**")
+        if catch_goals:
+            description.append("")
+            for index, goal in enumerate(catch_goals[:5], 1):
+                status = (
+                    "complete"
+                    if goal["complete"]
+                    else f"{goal['progress']}/{goal['target']}"
+                )
+                description.append(f"{index}. {goal['text']} ({status})")
+        else:
+            description.append("")
+            description.append("Run `@Pokétwo ev q` to load catch quests.")
+
+        return discord.Embed(
+            title="Quest Helper",
+            description="\n".join(description),
+            color=discord.Color.blurple(),
+        )
+
+    def refresh_buttons(self) -> None:
+        self.clear_items()
+        settings = self.cog.event_helper_settings(self.guild_id, self.user_id)
+        count = int(settings.get("catch_count", 0))
+        paused = bool(settings.get("paused", False))
+        enabled = bool(settings.get("enabled", False))
+        for value in (1, 2, 3, 4, 5):
+            self.add_item(
+                EventQuestCountButton(self, value, count == value)
+            )
+        self.add_item(EventQuestCountButton(self, "all", count == 10))
+        self.add_item(EventQuestHelperToggleButton(self, enabled))
+        self.add_item(EventQuestPauseButton(self, paused))
+        self.add_item(EventQuestStopButton(self))
+
+    async def set_count(self, interaction: discord.Interaction, count: int) -> None:
+        self.user_id = interaction.user.id
+        self.cog.set_event_helper_count(
+            self.guild_id,
+            interaction.user.id,
+            count,
+        )
+        self.refresh_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def toggle_pause(self, interaction: discord.Interaction) -> None:
+        self.user_id = interaction.user.id
+        paused = self.cog.toggle_event_helper_pause(
+            self.guild_id,
+            interaction.user.id,
+        )
+        self.refresh_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def toggle_helper(self, interaction: discord.Interaction) -> None:
+        self.user_id = interaction.user.id
+        enabled = self.cog.toggle_event_helper(
+            self.guild_id,
+            interaction.user.id,
+        )
+        self.refresh_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def stop(self, interaction: discord.Interaction) -> None:
+        self.user_id = interaction.user.id
+        self.cog.stop_event_helper(
+            self.guild_id,
+            interaction.user.id,
+        )
+        self.refresh_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+
+class EventQuestCountButton(discord.ui.Button):
+    def __init__(self, owner: EventQuestView, count: int | str, active: bool):
+        label = "All" if count == "all" else str(count)
+        super().__init__(
+            label=label,
+            style=discord.ButtonStyle.success if active else discord.ButtonStyle.secondary,
+            row=1 if count == "all" else 0,
+        )
+        self.owner = owner
+        self.count = count
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        count = 10 if self.count == "all" else int(self.count)
+        await self.owner.set_count(interaction, count)
+
+
+class EventQuestHelperToggleButton(discord.ui.Button):
+    def __init__(self, owner: EventQuestView, enabled: bool):
+        super().__init__(
+            label="Quest Helper Off" if enabled else "Quest Helper On",
+            style=discord.ButtonStyle.success if enabled else discord.ButtonStyle.primary,
+            row=1,
+        )
+        self.owner = owner
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await self.owner.toggle_helper(interaction)
+
+
+class EventQuestPauseButton(discord.ui.Button):
+    def __init__(self, owner: EventQuestView, paused: bool):
+        super().__init__(
+            label="Resume" if paused else "Pause",
+            style=discord.ButtonStyle.primary,
+            row=1,
+        )
+        self.owner = owner
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await self.owner.toggle_pause(interaction)
+
+
+class EventQuestStopButton(discord.ui.Button):
+    def __init__(self, owner: EventQuestView):
+        super().__init__(
+            label="Stop",
+            style=discord.ButtonStyle.danger,
+            row=1,
+        )
+        self.owner = owner
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await self.owner.stop(interaction)
+
+
 class HelpPagesView(discord.ui.View):
     """Navigate paginated help and command-list embeds."""
 
@@ -3820,6 +3975,317 @@ class PokéTwoNamingBot(commands.Cog):
             return owners
         return self.current_guild_member_ids(guild_id, owners)
 
+    def event_helper_settings(
+        self,
+        guild_id: int,
+        user_id: int,
+    ) -> dict:
+        guild_settings = self.bot_state.setdefault("quest_helpers", {}).setdefault(
+            str(guild_id),
+            {},
+        )
+        return guild_settings.setdefault(
+            str(user_id),
+            {
+                "enabled": False,
+                "catch_count": 0,
+                "paused": False,
+                "temporary_additions": {},
+            },
+        )
+
+    def event_helper_snapshot(self, guild_id: int) -> dict:
+        return self.bot_state.setdefault("event_quest_snapshots", {}).get(
+            str(guild_id),
+            {},
+        )
+
+    def set_event_helper_count(
+        self,
+        guild_id: int,
+        user_id: int,
+        count: int,
+    ) -> None:
+        settings = self.event_helper_settings(guild_id, user_id)
+        settings["catch_count"] = max(0, min(count, 10))
+        settings["paused"] = False
+        self.sync_event_helper_collection(guild_id, user_id)
+        self.save_bot_state()
+
+    def toggle_event_helper_pause(
+        self,
+        guild_id: int,
+        user_id: int,
+    ) -> bool:
+        settings = self.event_helper_settings(guild_id, user_id)
+        settings["paused"] = not bool(settings.get("paused", False))
+        self.save_bot_state()
+        return bool(settings["paused"])
+
+    def toggle_event_helper(
+        self,
+        guild_id: int,
+        user_id: int,
+    ) -> bool:
+        settings = self.event_helper_settings(guild_id, user_id)
+        settings["enabled"] = not bool(settings.get("enabled", False))
+        if settings["enabled"]:
+            settings["paused"] = False
+            self.sync_event_helper_collection(guild_id, user_id)
+        else:
+            temporary = settings.setdefault("temporary_additions", {})
+            guild_collections = self.bot_state.setdefault("collections", {}).setdefault(
+                str(guild_id),
+                {},
+            )
+            collection = guild_collections.setdefault(str(user_id), [])
+            for name, was_already_present in temporary.items():
+                if not was_already_present and name in collection:
+                    collection.remove(name)
+            settings["temporary_additions"] = {}
+        self.save_bot_state()
+        return bool(settings["enabled"])
+
+    def stop_event_helper(self, guild_id: int, user_id: int) -> None:
+        settings = self.event_helper_settings(guild_id, user_id)
+        temporary = settings.setdefault("temporary_additions", {})
+        guild_collections = self.bot_state.setdefault("collections", {}).setdefault(
+            str(guild_id),
+            {},
+        )
+        collection = guild_collections.setdefault(str(user_id), [])
+        for name, was_already_present in temporary.items():
+            if not was_already_present and name in collection:
+                collection.remove(name)
+        settings["temporary_additions"] = {}
+        settings["enabled"] = False
+        settings["catch_count"] = 0
+        settings["paused"] = False
+        self.save_bot_state()
+
+    def parse_event_catch_goals(self, text: str) -> list[dict]:
+        goals = []
+        for line in text.splitlines():
+            clean = re.sub(r"<[^>]+>", "", line)
+            clean = re.sub(r"\*+", "", clean).strip()
+            match = re.search(
+                r"(?i)\bCatch\s+(\d+)\s+(.+?)(?:\bPokémon\b|\bPokemon\b|$)",
+                clean,
+            )
+            if not match:
+                continue
+            target = int(match.group(1))
+            remainder = match.group(2).strip(" :-")
+            progress_match = re.search(r"(\d+)\s*(?:/|of)\s*(\d+)", clean)
+            progress = int(progress_match.group(1)) if progress_match else 0
+            lower = clean.casefold()
+
+            region_match = re.search(
+                r"(?i)\b(?:from\s+(?:the\s+)?)?(kanto|johto|hoenn|sinnoh|unova|kalos|alola|galar|hisui|paldea|kitakami|paradox|pokopia)\s+region\b",
+                clean,
+            )
+            type_match = re.search(
+                r"(?i)\b(fire|water|grass|electric|ice|fighting|poison|ground|"
+                r"flying|psychic|bug|rock|ghost|dragon|dark|steel|fairy|normal)-type\b",
+                clean,
+            )
+
+            requirement = {"kind": "generic", "value": None}
+            if region_match:
+                region = region_match.group(1).title()
+                if region in REGIONS:
+                    requirement = {"kind": "region", "value": region}
+            elif type_match:
+                pokemon_type = type_match.group(1).casefold()
+                if pokemon_type in TYPE_NAMES:
+                    requirement = {"kind": "type", "value": pokemon_type}
+            else:
+                resolved = self.resolve_pokemon_name(remainder)
+                if resolved is not None:
+                    requirement = {"kind": "pokemon", "value": resolved}
+
+            goals.append(
+                {
+                    "text": clean,
+                    "target": target,
+                    "progress": progress,
+                    "complete": progress >= target,
+                    "requirement": requirement,
+                }
+            )
+        return goals
+
+    def event_goal_names(self, goal: dict) -> list[str]:
+        requirement = goal.get("requirement", {})
+        kind = requirement.get("kind")
+        value = requirement.get("value")
+        if kind == "pokemon" and value:
+            return [value]
+        if kind == "type":
+            return [
+                name
+                for name, types in self.pokemon_types.items()
+                if value in types
+            ]
+        if kind == "region":
+            return [
+                name
+                for name in self.pokemon_species
+                if value in self._get_pokemon_regions(name)
+            ]
+        return []
+
+    def sync_event_helper_collection(
+        self,
+        guild_id: int,
+        user_id: int,
+    ) -> None:
+        settings = self.event_helper_settings(guild_id, user_id)
+        if not settings.get("enabled", False):
+            return
+        if settings.get("paused", False):
+            return
+        count = int(settings.get("catch_count", 0))
+        if count == 0:
+            return
+        snapshot = self.event_helper_snapshot(guild_id)
+        goals = snapshot.get("catch_goals", [])
+        if goals and all(goal.get("complete") for goal in goals):
+            settings["enabled"] = False
+            settings["catch_count"] = 0
+            temporary = settings.setdefault("temporary_additions", {})
+            guild_collections = self.bot_state.setdefault("collections", {}).setdefault(
+                str(guild_id),
+                {},
+            )
+            collection = guild_collections.setdefault(str(user_id), [])
+            for name, was_already_present in temporary.items():
+                if not was_already_present and name in collection:
+                    collection.remove(name)
+            settings["temporary_additions"] = {}
+            self.sync_global_change(guild_id, user_id, "collection")
+            self.save_bot_state()
+            return
+        if count == 10:
+            active_goals = goals
+        else:
+            active_goals = goals[:count]
+
+        guild_collections = self.bot_state.setdefault("collections", {}).setdefault(
+            str(guild_id),
+            {},
+        )
+        collection = guild_collections.setdefault(str(user_id), [])
+        temporary = settings.setdefault("temporary_additions", {})
+
+        needed = set()
+        for goal in active_goals:
+            if goal.get("complete"):
+                continue
+            needed.update(self.event_goal_names(goal))
+
+        for name in list(temporary):
+            if name not in needed:
+                if not temporary[name] and name in collection:
+                    collection.remove(name)
+                temporary.pop(name, None)
+
+        for name in needed:
+            if name not in collection:
+                collection.append(name)
+                temporary[name] = False
+            else:
+                temporary.setdefault(name, True)
+
+        for goal in active_goals:
+            if goal.get("complete"):
+                for name in self.event_goal_names(goal):
+                    if name in temporary and not temporary[name] and name in collection:
+                        collection.remove(name)
+                    temporary.pop(name, None)
+        self.sync_global_change(guild_id, user_id, "collection")
+
+    async def handle_event_quest_message(self, message) -> None:
+        if message.guild is None:
+            return
+        text_parts = [message.content or ""]
+        for embed in message.embeds:
+            text_parts.extend(
+                filter(
+                    None,
+                    [
+                        embed.title,
+                        embed.description,
+                        "\n".join(
+                            f"{field.name}\n{field.value}"
+                            for field in embed.fields
+                        ),
+                    ],
+                )
+            )
+        text = "\n".join(text_parts)
+        if not re.search(r"(?i)\b(Evolve|Release|Catch|Tasks)\b", text):
+            return
+        if not re.search(r"(?i)\b(Catch\s+\d+|Evolve\s+\d+|Release\s+\d+|Tasks)\b", text):
+            return
+
+        catch_goals = self.parse_event_catch_goals(text)
+        evolve_lines = [
+            line.strip()
+            for line in text.splitlines()
+            if re.search(r"(?i)\bEvolve\b", line)
+        ]
+        release_lines = [
+            line.strip()
+            for line in text.splitlines()
+            if re.search(r"(?i)\bRelease\b", line)
+        ]
+        snapshot = {
+            "text": text,
+            "catch_goals": catch_goals,
+            "evolve": evolve_lines,
+            "release": release_lines,
+        }
+        guild_snapshots = self.bot_state.setdefault("event_quest_snapshots", {})
+        guild_snapshots[str(message.guild.id)] = snapshot
+
+        guild_helpers = self.bot_state.setdefault("quest_helpers", {}).get(
+            str(message.guild.id),
+            {},
+        )
+        for user_id in list(guild_helpers):
+            try:
+                uid = int(user_id)
+            except (TypeError, ValueError):
+                continue
+            self.sync_event_helper_collection(message.guild.id, uid)
+
+        task_embed = discord.Embed(
+            title=(
+                message.embeds[0].title
+                if message.embeds and message.embeds[0].title
+                else "Event Tasks"
+            ),
+            description=text[:4096],
+            color=discord.Color.blurple(),
+        )
+        await message.channel.send(
+            embed=task_embed,
+        )
+        await message.channel.send(
+            embed=EventQuestView(
+                self,
+                message.author.id if message.author.id else 0,
+                message.guild.id,
+            ).build_embed(),
+            view=EventQuestView(
+                self,
+                message.author.id if message.author.id else 0,
+                message.guild.id,
+            ),
+        )
+        self.save_bot_state()
+
     def quest_ping_regions(
         self,
         user_id: int,
@@ -4119,6 +4585,8 @@ class PokéTwoNamingBot(commands.Cog):
             "global_sync": {},
             "type_pings": {},
             "quest_pings": {},
+            "quest_helpers": {},
+            "event_quest_snapshots": {},
             "categories": {},
             "afk": {},
             "breeding_boxes": {},
@@ -4171,6 +4639,8 @@ class PokéTwoNamingBot(commands.Cog):
         state.setdefault("global_sync", {})
         state.setdefault("type_pings", {})
         state.setdefault("quest_pings", {})
+        state.setdefault("quest_helpers", {})
+        state.setdefault("event_quest_snapshots", {})
         state.setdefault("categories", {})
         state.setdefault("afk", {})
         state.setdefault("breeding_boxes", {})
@@ -5209,7 +5679,13 @@ class PokéTwoNamingBot(commands.Cog):
         dex_service = getattr(self, "dex_tracking_service", None)
         if dex_service is not None:
             dex_service.cancel_sessions(guild_id, user_id)
-        for state_key in ("shiny_hunts", "collections", "type_pings", "quest_pings"):
+        for state_key in (
+            "shiny_hunts",
+            "collections",
+            "type_pings",
+            "quest_pings",
+            "quest_helpers",
+        ):
             settings = self.bot_state.setdefault(state_key, {})
             guild_settings = settings.get(guild_key)
             if isinstance(guild_settings, dict) and user_key in guild_settings:
@@ -5277,6 +5753,7 @@ class PokéTwoNamingBot(commands.Cog):
                 str(message.guild.id), {}
             ).get("starboard"):
                 await self.starboard_service.handle(message)
+            await self.handle_event_quest_message(message)
             if message.guild and self.premium_tier(message.guild.id) is None:
                 return
             if (
@@ -6815,6 +7292,30 @@ class PokéTwoNamingBot(commands.Cog):
             ),
             "type_pings", "type-ping", TypePingView,
         )
+
+    @commands.command(name="event")
+    async def event_command(self, ctx):
+        """Show the active event quests and quest helper controls."""
+        if ctx.guild is None:
+            await ctx.send("Event quest helper can only be used inside a server.")
+            return
+        snapshot = self.event_helper_snapshot(ctx.guild.id)
+        if snapshot:
+            lines = []
+            for goal in snapshot.get("catch_goals", []):
+                lines.append(goal["text"])
+            for key in ("evolve", "release"):
+                if key in snapshot:
+                    lines.extend(snapshot[key])
+            description = "\n".join(lines) if lines else "Run `@Pokétwo ev q` to load event quests."
+            task_embed = discord.Embed(
+                title="Event Tasks",
+                description=description,
+                color=discord.Color.blurple(),
+            )
+            await ctx.send(embed=task_embed)
+        view = EventQuestView(self, ctx.author.id, ctx.guild.id)
+        await ctx.send(embed=view.build_embed(), view=view)
 
     @commands.command(name="questping", aliases=["qp"])
     async def quest_ping_command(self, ctx, *regions: str):

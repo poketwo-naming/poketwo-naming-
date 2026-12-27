@@ -7,6 +7,7 @@ from discord.ext import commands
 from discord.ext.commands.view import StringView
 
 from bot import (
+    EventQuestView,
     PokéTwoNamingBot,
     QuestPingView,
     TYPE_EMOJIS,
@@ -24,6 +25,8 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
             "reserves": {},
             "shiny_hunts": {},
             "collections": {},
+            "quest_helpers": {},
+            "event_quest_snapshots": {},
         }
         self.cog.pokemon_types = {
             "Bulbasaur": ["grass", "poison"],
@@ -372,6 +375,61 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
     async def test_region_command_accepts_pokopia(self):
         await self.invoke_ping_command(PokéTwoNamingBot.quest_ping_command, "pokopia")
         self.assertEqual(self.cog.bot_state["quest_pings"]["456"], ["Pokopia"])
+
+    async def test_event_helper_master_and_catch_counts(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.bot_state["collections"]["123"] = {"456": ["Pikachu"]}
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "catch_goals": [
+                {
+                    "text": "Catch 12 ground-type Pokémon (0/12)",
+                    "target": 12,
+                    "progress": 0,
+                    "complete": False,
+                    "requirement": {"kind": "type", "value": "ground"},
+                }
+            ]
+        }
+
+        view = EventQuestView(self.cog, self.user_id, 123)
+        await view.toggle_helper(self.interaction())
+        await view.set_count(self.interaction(), 3)
+
+        settings = self.cog.event_helper_settings(123, self.user_id)
+        self.assertTrue(settings["enabled"])
+        self.assertEqual(settings["catch_count"], 3)
+        self.assertIn("Quest Helper: **On**", view.build_embed().description)
+
+        await view.stop(self.interaction())
+        settings = self.cog.event_helper_settings(123, self.user_id)
+        self.assertFalse(settings["enabled"])
+        self.assertEqual(settings["catch_count"], 0)
+
+    async def test_event_helper_completed_goals_disable_helper_and_keep_existing_collection(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.bot_state["collections"]["123"] = {"456": ["Bulbasaur"]}
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "catch_goals": [
+                {
+                    "text": "Catch 12 Pokémon (12/12)",
+                    "target": 12,
+                    "progress": 12,
+                    "complete": True,
+                    "requirement": {"kind": "generic", "value": None},
+                }
+            ]
+        }
+        settings = self.cog.event_helper_settings(123, self.user_id)
+        settings["enabled"] = True
+        settings["catch_count"] = 1
+        settings["temporary_additions"] = {"Bulbasaur": True}
+
+        self.cog.sync_event_helper_collection(123, self.user_id)
+
+        settings = self.cog.event_helper_settings(123, self.user_id)
+        self.assertFalse(settings["enabled"])
+        self.assertEqual(settings["catch_count"], 0)
+        self.assertIn("Bulbasaur", self.cog.bot_state["collections"]["123"]["456"])
 
     async def test_menu_displays_all_types_and_initial_off_state(self):
         view = TypePingView(self.cog, self.user_id)
