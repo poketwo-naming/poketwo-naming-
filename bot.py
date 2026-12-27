@@ -1261,35 +1261,9 @@ class EventQuestView(discord.ui.View):
         count = int(settings.get("catch_count", 0))
         paused = bool(settings.get("paused", False))
         enabled = bool(settings.get("enabled", False))
-        self.add_item(EventQuestStopButton(self))
-        self.add_item(EventQuestPauseButton(self, paused))
+        self.add_item(EventQuestNavigationButton(self, "View Quest Tools"))
         self.add_item(EventQuestHelperToggleButton(self, enabled))
-        for value in (1, 2, 3, 4, 5):
-            self.add_item(
-                EventQuestCountButton(
-                    self,
-                    value,
-                    count == value,
-                    row=1,
-                )
-            )
-        self.add_item(
-            EventQuestCountButton(
-                self,
-                "all",
-                count == 10,
-                row=2,
-            )
-        )
-        for label in (
-            "View Quest Order",
-            "Completion Pings",
-            "Quest Tools",
-            "Spawn Rates",
-        ):
-            self.add_item(
-                EventQuestNavigationButton(self, label)
-            )
+        self.add_item(EventQuestCountCycleButton(self, count))
 
     async def set_count(self, interaction: discord.Interaction, count: int) -> None:
         self.user_id = interaction.user.id
@@ -1329,32 +1303,31 @@ class EventQuestView(discord.ui.View):
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
 
-class EventQuestCountButton(discord.ui.Button):
-    def __init__(
-        self,
-        owner: EventQuestView,
-        count: int | str,
-        active: bool,
-        row: int = 1,
-    ):
-        label = "All" if count == "all" else str(count)
+class EventQuestCountCycleButton(discord.ui.Button):
+    def __init__(self, owner: EventQuestView, count: int):
+        label = "All" if count == 10 else str(count or 1)
         super().__init__(
-            label=label,
-            style=discord.ButtonStyle.primary if active else discord.ButtonStyle.secondary,
-            row=row,
+            label=f"Active Quests: {label}",
+            style=discord.ButtonStyle.primary,
+            row=1,
         )
         self.owner = owner
         self.count = count
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        count = 10 if self.count == "all" else int(self.count)
+        if self.count == 10:
+            count = 1
+        elif self.count in (1, 2, 3, 4, 5):
+            count = self.count + 1 if self.count < 5 else 10
+        else:
+            count = 1
         await self.owner.set_count(interaction, count)
 
 
 class EventQuestHelperToggleButton(discord.ui.Button):
     def __init__(self, owner: EventQuestView, enabled: bool):
         super().__init__(
-            label="Disable Quest Helper" if enabled else "Enable Quest Helper",
+            label="Helper Off" if enabled else "Helper On",
             style=discord.ButtonStyle.danger if enabled else discord.ButtonStyle.primary,
             row=0,
         )
@@ -1382,14 +1355,25 @@ class EventQuestNavigationButton(discord.ui.Button):
         super().__init__(
             label=label,
             style=discord.ButtonStyle.primary,
-            row=3,
+            row=1,
         )
         self.owner = owner
         self.action = label
 
     async def callback(self, interaction: discord.Interaction) -> None:
         snapshot = self.owner.cog.event_helper_snapshot(self.owner.guild_id)
-        if self.action == "View Quest Order":
+        if self.action == "View Quest Tools":
+            goals = snapshot.get("catch_goals", [])
+            value = "\n".join(
+                f"{index}. {goal['text']}"
+                for index, goal in enumerate(goals, 1)
+            ) or "Run `@Pokétwo ev q` to load quests."
+            embed = discord.Embed(
+                title="Quest Tools",
+                description=value,
+                color=discord.Color.blurple(),
+            )
+        elif self.action == "View Quest Order":
             goals = snapshot.get("catch_goals", [])
             value = "\n".join(
                 f"{index}. {goal['text']}"
@@ -4331,55 +4315,45 @@ class PokéTwoNamingBot(commands.Cog):
         *,
         target_user_id: int = 0,
     ) -> None:
-        """Send the Quest Helper card beneath a Pokétwo or v!event request."""
+        """Send plain quest text and helper controls beneath the Pokétwo quest embed."""
         guild_id = getattr(getattr(message, "guild", None), "id", None)
         if guild_id is None:
             return
         helper = EventQuestView(self, target_user_id, guild_id)
-        helper_embed = helper.build_embed()
         snapshot = self.event_helper_snapshot(guild_id)
         catch_goals = snapshot.get("catch_goals", [])
         evolve_lines = snapshot.get("evolve", [])
         release_lines = snapshot.get("release", [])
+        content_lines = []
         if catch_goals:
-            lines = []
-            for index, goal in enumerate(catch_goals, 1):
+            content_lines.append("**Catch Quests**")
+            for goal in catch_goals:
                 icon = "✅" if goal["complete"] else "⚪"
                 progress = "Complete" if goal["complete"] else (
                     f"{goal['progress']}/{goal['target']}"
                 )
-                lines.append(f"{icon} **{index}.** {goal['text']} — {progress}")
-            helper_embed.add_field(
-                name="Catch Quests",
-                value="\n".join(lines[:10])[:1024],
-                inline=False,
-            )
+                content_lines.append(f"{icon} {goal['text']} — {progress}")
         if evolve_lines:
-            helper_embed.add_field(
-                name="Evolve",
-                value="\n".join(dict.fromkeys(evolve_lines))[:1024],
-                inline=False,
-            )
+            content_lines.append("**Evolve Quests**")
+            content_lines.extend(dict.fromkeys(evolve_lines))
         if release_lines:
-            helper_embed.add_field(
-                name="Release",
-                value="\n".join(dict.fromkeys(release_lines))[:1024],
-                inline=False,
-            )
+            content_lines.append("**Release Quests**")
+            content_lines.extend(dict.fromkeys(release_lines))
+        content_lines.append("")
+        content_lines.append("**Quest Helper**")
+        content_lines.append(
+            "Import these quest targets into your collection and "
+            "use your configured active slots."
+        )
         channel = getattr(message, "channel", None)
         if channel is None:
             return
-        try:
-            await channel.send(
-                embed=helper_embed,
-                view=helper,
-                reference=message,
-                mention_author=False,
-            )
-        except TypeError:
-            await channel.send(embed=helper_embed, view=helper)
-        except discord.HTTPException:
-            await channel.send(embed=helper_embed, view=helper)
+        await channel.send(
+            content="\n".join(content_lines) or "Quest Helper",
+            view=helper,
+            reference=message,
+            mention_author=False,
+        )
 
     async def handle_event_quest_message(
         self,
@@ -5918,19 +5892,6 @@ class PokéTwoNamingBot(commands.Cog):
             ctx = await self.bot.get_context(message)
             await self.grab_reserves(ctx, h_mode=True)
             return
-        ev_q_requested = bool(
-            re.search(r"(?i)\bev\s+q\b", message.content or "")
-            and (
-                re.search(rf"<@!?{POKETWO_BOT_ID}>", message.content or "")
-                or re.search(r"(?i)@?\bPok[eé]two\b", message.content or "")
-            )
-        )
-        if ev_q_requested:
-            await self.send_event_helper_card(
-                message,
-                target_user_id=getattr(message.author, "id", 0),
-            )
-            return
         if message.guild is not None:
             await self.handle_event_quest_message(
                 message,
@@ -6004,7 +5965,10 @@ class PokéTwoNamingBot(commands.Cog):
                 == POKETWO_BOT_ID
                 and getattr(message, "guild", None) is not None
             ):
-                await self.handle_event_quest_message(message)
+                await self.handle_event_quest_message(
+                    message,
+                    send_helper=False,
+                )
                 if (
                     getattr(message, "guild", None) is not None
                     and self.bot_state.get("guild_settings", {})

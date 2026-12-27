@@ -8,6 +8,7 @@ from discord.ext.commands.view import StringView
 
 from bot import (
     EventQuestView,
+    EventQuestCountCycleButton,
     POKETWO_BOT_ID,
     PokéTwoNamingBot,
     QuestPingView,
@@ -377,7 +378,7 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         await self.invoke_ping_command(PokéTwoNamingBot.quest_ping_command, "pokopia")
         self.assertEqual(self.cog.bot_state["quest_pings"]["456"], ["Pokopia"])
 
-    async def test_event_helper_master_and_catch_counts(self):
+    async def test_event_helper_master_and_catch_count_cycle(self):
         self.cog.sync_global_change = Mock()
         self.cog.bot_state["collections"]["123"] = {"456": ["Pikachu"]}
         self.cog.bot_state["event_quest_snapshots"]["123"] = {
@@ -394,11 +395,26 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         view = EventQuestView(self.cog, self.user_id, 123)
         await view.toggle_helper(self.interaction())
-        await view.set_count(self.interaction(), 3)
+        cycle = next(
+            child
+            for child in view.children
+            if isinstance(child, EventQuestCountCycleButton)
+        )
+        await cycle.callback(self.interaction())
 
         settings = self.cog.event_helper_settings(123, self.user_id)
         self.assertTrue(settings["enabled"])
-        self.assertEqual(settings["catch_count"], 3)
+        self.assertEqual(settings["catch_count"], 1)
+        cycle = next(
+            child
+            for child in view.children
+            if isinstance(child, EventQuestCountCycleButton)
+        )
+        await cycle.callback(self.interaction())
+        self.assertEqual(
+            self.cog.event_helper_settings(123, self.user_id)["catch_count"],
+            2,
+        )
         embed = view.build_embed()
         self.assertIn("Running", embed.footer.text)
         self.assertTrue(
@@ -448,8 +464,8 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         channel.send.assert_awaited_once()
         sent = channel.send.await_args.kwargs
-        self.assertIsInstance(sent["embed"], discord.Embed)
-        self.assertIn("Catch 25 Pokémon", sent["embed"].fields[-1].value)
+        self.assertNotIn("embed", sent)
+        self.assertIn("Catch 25 Pokémon", sent["content"])
         self.assertIsInstance(sent["view"], EventQuestView)
 
     async def test_user_ev_q_sends_event_helper_immediately(self):
@@ -466,10 +482,7 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         await PokéTwoNamingBot.on_message(self.cog, message)
 
-        channel.send.assert_awaited_once()
-        sent = channel.send.await_args.kwargs
-        self.assertIsInstance(sent["embed"], discord.Embed)
-        self.assertIsInstance(sent["view"], EventQuestView)
+        channel.send.assert_not_awaited()
 
     async def test_mention_id_ev_q_sends_event_helper_immediately(self):
         self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
@@ -485,10 +498,7 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         await PokéTwoNamingBot.on_message(self.cog, message)
 
-        channel.send.assert_awaited_once()
-        sent = channel.send.await_args.kwargs
-        self.assertIsInstance(sent["embed"], discord.Embed)
-        self.assertIsInstance(sent["view"], EventQuestView)
+        channel.send.assert_not_awaited()
 
     async def test_poketwo_on_message_sends_event_helper_reply(self):
         self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
@@ -514,7 +524,8 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
 
         channel.send.assert_awaited_once()
         sent = channel.send.await_args.kwargs
-        self.assertIsInstance(sent["embed"], discord.Embed)
+        self.assertNotIn("embed", sent)
+        self.assertIn("Catch Quests", sent["content"])
         self.assertIsInstance(sent["view"], EventQuestView)
 
     async def test_event_helper_completed_goals_disable_helper_and_keep_existing_collection(self):
