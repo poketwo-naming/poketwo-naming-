@@ -1194,8 +1194,8 @@ class EventQuestView(discord.ui.View):
         embed = discord.Embed(
             title="Quest Helper",
             description=(
-                "Show your Pokétwo quest card and press **Quest Helper** "
-                "to start or stop automatic quest collection help."
+                "Show your Pokétwo quest card and press Start Quest Helper. "
+                "Stop or pause pings below and resume when ready."
             ),
             color=discord.Color.blurple(),
         )
@@ -1219,18 +1219,19 @@ class EventQuestView(discord.ui.View):
         )
         embed.add_field(
             name="Ping Level",
-            value="Choose 1, 2, 3, 4, 5, or All for catch quest pings.",
+            value="Choose a preset or custom target across active quests. "
+                  "Actual pings vary with activity.",
             inline=False,
         )
         embed.add_field(
             name="Low Competition Mode",
-            value="Keep catch quest targets in your collection to reduce missed catches.",
-            inline=False,
+            value="Disabled",
+            inline=True,
         )
         embed.add_field(
             name="Ping Scope",
-            value="Use only catch quests selected by the Quest Helper.",
-            inline=False,
+            value="Scope: Global",
+            inline=True,
         )
         embed.add_field(
             name="Pokémon Pings",
@@ -1261,9 +1262,17 @@ class EventQuestView(discord.ui.View):
         count = int(settings.get("catch_count", 0))
         paused = bool(settings.get("paused", False))
         enabled = bool(settings.get("enabled", False))
-        self.add_item(EventQuestNavigationButton(self, "View Quest Tools"))
+        self.add_item(EventQuestStopButton(self))
+        self.add_item(EventQuestPauseButton(self, paused))
         self.add_item(EventQuestHelperToggleButton(self, enabled))
         self.add_item(EventQuestCountCycleButton(self, count))
+        for label in (
+            "View Quest Order",
+            "Completion Pings",
+            "Quest Tools",
+            "Spawn Rates",
+        ):
+            self.add_item(EventQuestNavigationButton(self, label))
 
     async def set_count(self, interaction: discord.Interaction, count: int) -> None:
         self.user_id = interaction.user.id
@@ -4333,6 +4342,10 @@ class PokéTwoNamingBot(commands.Cog):
             logging.getLogger(__name__).exception(
                 "Could not send Quest Helper card"
             )
+            await channel.send(
+                content="**Quest Helper**",
+                view=helper,
+            )
 
     async def handle_event_quest_message(
         self,
@@ -4396,21 +4409,10 @@ class PokéTwoNamingBot(commands.Cog):
             self.sync_event_helper_collection(message.guild.id, uid)
 
         if send_helper:
-            sent_ids = self.bot_state.setdefault(
-                "event_helper_sent_messages",
-                {},
-            ).setdefault(str(message.guild.id), [])
-            message_id = getattr(message, "id", None)
-            if message_id is not None and str(message_id) in sent_ids:
-                self.save_bot_state()
-                return
             await self.send_event_helper_card(
                 message,
                 target_user_id=getattr(message.author, "id", 0),
             )
-            if message_id is not None:
-                sent_ids.append(str(message_id))
-                sent_ids[:] = dict.fromkeys(sent_ids[-500:])
         self.save_bot_state()
 
     def quest_ping_regions(
@@ -5871,15 +5873,16 @@ class PokéTwoNamingBot(commands.Cog):
             ctx = await self.bot.get_context(message)
             await self.grab_reserves(ctx, h_mode=True)
             return
+        if message.guild is not None:
+            await self.handle_event_quest_message(
+                message,
+                send_helper=True,
+            )
         # Check if message is from Pokétwo bot
         if message.author.id == POKETWO_BOT_ID:
             remove_caught_dex_entry(self, message)
             self.track_incense(message)
             await self.maybe_pause_after_incense_purchase(message)
-            await self.handle_event_quest_message(
-                message,
-                send_helper=True,
-            )
             if message.guild and self.bot_state.get("guild_settings", {}).get(
                 str(message.guild.id), {}
             ).get("starboard"):
