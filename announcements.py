@@ -8,11 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-event-quest-helper-layout"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-component-quest-card-reply"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Event Quest Helper layout improved**\n"
-    "• The v!event Quest Helper controls now appear inside the card with the quest details."
+    "**Event quest card reply fixed**\n"
+    "• Vivillon now recognizes Pokétwo task cards using Discord components and shows the Quest Helper."
 )
 
 

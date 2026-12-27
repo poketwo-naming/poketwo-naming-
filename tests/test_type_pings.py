@@ -556,6 +556,68 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("embed", sent)
         self.assertIsInstance(sent["view"], discord.ui.LayoutView)
 
+    async def test_poketwo_component_task_card_sends_event_helper_reply(self):
+        self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
+        self.cog.bot_state["guild_settings"] = {}
+        self.cog.track_incense = Mock()
+        self.cog.maybe_pause_after_incense_purchase = AsyncMock()
+        self.cog.premium_tier = Mock(return_value=None)
+        channel = SimpleNamespace(id=10, send=AsyncMock())
+        card = discord.components.Container(
+            {
+                "type": 17,
+                "components": [
+                    {"type": 10, "content": "## 📋 Showdown Tasks (5/6)"},
+                    {
+                        "type": 10,
+                        "content": (
+                            "✅ ~~Catch 28 pokémon (28/28)~~\n"
+                            "❄️ Catch 8 pokémon from the Alola region (0/8)"
+                        ),
+                    },
+                ],
+            },
+            None,
+        )
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            guild=SimpleNamespace(id=123),
+            channel=channel,
+            content="",
+            embeds=[],
+            components=[card],
+        )
+
+        await PokéTwoNamingBot.on_message(self.cog, message)
+
+        channel.send.assert_awaited_once()
+        self.assertIsInstance(channel.send.await_args.kwargs["view"], EventQuestView)
+        goals = self.cog.event_helper_snapshot(123)["catch_goals"]
+        self.assertEqual(goals[-1]["requirement"], {"kind": "region", "value": "Alola"})
+        self.assertEqual(goals[-1]["progress"], 0)
+
+    async def test_unrelated_component_message_does_not_send_event_helper(self):
+        card = discord.components.Container(
+            {
+                "type": 17,
+                "components": [{"type": 10, "content": "Catch a Pokémon!"}],
+            },
+            None,
+        )
+        channel = SimpleNamespace(send=AsyncMock())
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            guild=SimpleNamespace(id=123),
+            channel=channel,
+            content="",
+            embeds=[],
+            components=[card],
+        )
+
+        await self.cog.handle_event_quest_message(message)
+
+        channel.send.assert_not_awaited()
+
     async def test_event_helper_completed_goals_disable_helper_and_keep_existing_collection(self):
         self.cog.sync_global_change = Mock()
         self.cog.bot_state["collections"]["123"] = {"456": ["Bulbasaur"]}

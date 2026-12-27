@@ -29,7 +29,7 @@ from discord.ext import commands
 from geonamescache import GeonamesCache
 from PIL import Image, UnidentifiedImageError
 
-from breeding_boxes import BreedingBoxService
+from breeding_boxes import BreedingBoxService, component_text
 from dex_tracking import (
     DexSettingsView,
     DexTrackingService,
@@ -4348,6 +4348,9 @@ class PokéTwoNamingBot(commands.Cog):
                     ],
                 )
             )
+        component_parts = component_text(getattr(message, "components", []))
+        if re.search(r"(?i)\bTasks?\b", "\n".join(component_parts)):
+            text_parts.extend(component_parts)
         text = "\n".join(text_parts)
         if not (
             re.search(r"(?i)\bTasks?\b", text)
