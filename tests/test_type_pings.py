@@ -400,7 +400,9 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(settings["catch_count"], 3)
         embed = view.build_embed()
         self.assertIn("Running", embed.footer.text)
-        self.assertIn("Catch Quests", embed.fields[3].name)
+        self.assertTrue(
+            any(field.name == "Catch Quests:" for field in embed.fields)
+        )
 
         await view.stop(self.interaction())
         settings = self.cog.event_helper_settings(123, self.user_id)

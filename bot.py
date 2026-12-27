@@ -1193,29 +1193,49 @@ class EventQuestView(discord.ui.View):
         catch_goals = snapshot.get("catch_goals", [])
         embed = discord.Embed(
             title="Quest Helper",
-            description="Track the current Pokétwo quests and choose which catch quests trigger helper pings.",
+            description=(
+                "Show your Pokétwo quest card and press **Quest Helper** "
+                "to start or stop automatic quest collection help."
+            ),
             color=discord.Color.blurple(),
         )
         active = "All" if count == 10 else str(count) if count else "None"
         state = "Paused" if paused else "Running" if enabled else "Off"
+        current_goal = catch_goals[0]["text"] if catch_goals else "No active catch quest"
         embed.add_field(
-            name="Current quest",
-            value=(
-                catch_goals[0]["text"]
-                if catch_goals
-                else "Run `@Pokétwo ev q` to load event quests."
-            ),
+            name="Current quest:",
+            value=current_goal,
             inline=False,
         )
         embed.add_field(
-            name="Active Quests",
-            value=f"{active} catch quest{'s' if count != 1 else ''}",
+            name="Active Quests:",
+            value=f"{active} Active",
             inline=True,
         )
         embed.add_field(
-            name="Quest Status",
+            name="Quest Status:",
             value=state,
             inline=True,
+        )
+        embed.add_field(
+            name="Ping Level",
+            value="Choose 1, 2, 3, 4, 5, or All for catch quest pings.",
+            inline=False,
+        )
+        embed.add_field(
+            name="Low Competition Mode",
+            value="Keep catch quest targets in your collection to reduce missed catches.",
+            inline=False,
+        )
+        embed.add_field(
+            name="Ping Scope",
+            value="Use only catch quests selected by the Quest Helper.",
+            inline=False,
+        )
+        embed.add_field(
+            name="Pokémon Pings",
+            value="Block Pokémon\nCustom Pokémon",
+            inline=False,
         )
         if catch_goals:
             lines = []
@@ -1226,13 +1246,13 @@ class EventQuestView(discord.ui.View):
                     if goal["complete"]
                     else f"{goal['progress']}/{goal['target']}"
                 )
-                lines.append(f"{icon} {goal['text']} — {progress}")
+                lines.append(f"{icon} {goal['text']} · {progress}")
             embed.add_field(
-                name="Catch Quests",
+                name="Catch Quests:",
                 value="\n".join(lines[:10])[:1024],
                 inline=False,
             )
-        embed.set_footer(text=f"Quest Helper: {state}")
+        embed.set_footer(text=f"Quest Helper · {state}")
         return embed
 
     def refresh_buttons(self) -> None:
@@ -1241,14 +1261,26 @@ class EventQuestView(discord.ui.View):
         count = int(settings.get("catch_count", 0))
         paused = bool(settings.get("paused", False))
         enabled = bool(settings.get("enabled", False))
+        self.add_item(EventQuestStopButton(self))
+        self.add_item(EventQuestPauseButton(self, paused))
+        self.add_item(EventQuestHelperToggleButton(self, enabled))
         for value in (1, 2, 3, 4, 5):
             self.add_item(
-                EventQuestCountButton(self, value, count == value)
+                EventQuestCountButton(
+                    self,
+                    value,
+                    count == value,
+                    row=1,
+                )
             )
-        self.add_item(EventQuestCountButton(self, "all", count == 10))
-        self.add_item(EventQuestHelperToggleButton(self, enabled))
-        self.add_item(EventQuestPauseButton(self, paused))
-        self.add_item(EventQuestStopButton(self))
+        self.add_item(
+            EventQuestCountButton(
+                self,
+                "all",
+                count == 10,
+                row=2,
+            )
+        )
 
     async def set_count(self, interaction: discord.Interaction, count: int) -> None:
         self.user_id = interaction.user.id
@@ -1289,12 +1321,18 @@ class EventQuestView(discord.ui.View):
 
 
 class EventQuestCountButton(discord.ui.Button):
-    def __init__(self, owner: EventQuestView, count: int | str, active: bool):
+    def __init__(
+        self,
+        owner: EventQuestView,
+        count: int | str,
+        active: bool,
+        row: int = 1,
+    ):
         label = "All" if count == "all" else str(count)
         super().__init__(
             label=label,
-            style=discord.ButtonStyle.success if active else discord.ButtonStyle.secondary,
-            row=1 if count == "all" else 0,
+            style=discord.ButtonStyle.primary if active else discord.ButtonStyle.secondary,
+            row=row,
         )
         self.owner = owner
         self.count = count
@@ -1309,7 +1347,7 @@ class EventQuestHelperToggleButton(discord.ui.Button):
         super().__init__(
             label="Quest Helper Off" if enabled else "Quest Helper On",
             style=discord.ButtonStyle.success if enabled else discord.ButtonStyle.primary,
-            row=1,
+            row=0,
         )
         self.owner = owner
 
@@ -1321,8 +1359,8 @@ class EventQuestPauseButton(discord.ui.Button):
     def __init__(self, owner: EventQuestView, paused: bool):
         super().__init__(
             label="Resume" if paused else "Pause",
-            style=discord.ButtonStyle.primary,
-            row=1,
+            style=discord.ButtonStyle.secondary,
+            row=0,
         )
         self.owner = owner
 
@@ -1335,7 +1373,7 @@ class EventQuestStopButton(discord.ui.Button):
         super().__init__(
             label="Stop",
             style=discord.ButtonStyle.danger,
-            row=1,
+            row=0,
         )
         self.owner = owner
 
@@ -4258,9 +4296,10 @@ class PokéTwoNamingBot(commands.Cog):
                 )
             )
         text = "\n".join(text_parts)
-        if not re.search(r"(?i)\b(Evolve|Release|Catch|Tasks)\b", text):
-            return
-        if not re.search(r"(?i)\b(Catch\s+\d+|Evolve\s+\d+|Release\s+\d+|Tasks)\b", text):
+        if not (
+            re.search(r"(?i)\bTasks?\b", text)
+            or re.search(r"(?i)\b(Catch|Evolve|Release)\b", text)
+        ):
             return
 
         catch_goals = self.parse_event_catch_goals(text)
@@ -4327,6 +4366,8 @@ class PokéTwoNamingBot(commands.Cog):
             await message.channel.send(
                 embed=helper_embed,
                 view=helper,
+                reference=message,
+                mention_author=False,
             )
         self.save_bot_state()
 
