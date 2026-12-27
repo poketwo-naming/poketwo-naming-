@@ -5918,10 +5918,14 @@ class PokéTwoNamingBot(commands.Cog):
             ctx = await self.bot.get_context(message)
             await self.grab_reserves(ctx, h_mode=True)
             return
-        if (
-            re.search(r"(?i)@?\bPok[eé]two\b", message.content or "")
-            and re.search(r"(?i)\bev\s+q\b", message.content or "")
-        ):
+        ev_q_requested = bool(
+            re.search(r"(?i)\bev\s+q\b", message.content or "")
+            and (
+                re.search(rf"<@!?{POKETWO_BOT_ID}>", message.content or "")
+                or re.search(r"(?i)@?\bPok[eé]two\b", message.content or "")
+            )
+        )
+        if ev_q_requested:
             await self.send_event_helper_card(
                 message,
                 target_user_id=getattr(message.author, "id", 0),
