@@ -1281,6 +1281,15 @@ class EventQuestView(discord.ui.View):
                 row=2,
             )
         )
+        for label in (
+            "View Quest Order",
+            "Completion Pings",
+            "Quest Tools",
+            "Spawn Rates",
+        ):
+            self.add_item(
+                EventQuestNavigationButton(self, label)
+            )
 
     async def set_count(self, interaction: discord.Interaction, count: int) -> None:
         self.user_id = interaction.user.id
@@ -1345,8 +1354,8 @@ class EventQuestCountButton(discord.ui.Button):
 class EventQuestHelperToggleButton(discord.ui.Button):
     def __init__(self, owner: EventQuestView, enabled: bool):
         super().__init__(
-            label="Quest Helper Off" if enabled else "Quest Helper On",
-            style=discord.ButtonStyle.success if enabled else discord.ButtonStyle.primary,
+            label="Disable Quest Helper" if enabled else "Enable Quest Helper",
+            style=discord.ButtonStyle.danger if enabled else discord.ButtonStyle.primary,
             row=0,
         )
         self.owner = owner
@@ -1358,7 +1367,7 @@ class EventQuestHelperToggleButton(discord.ui.Button):
 class EventQuestPauseButton(discord.ui.Button):
     def __init__(self, owner: EventQuestView, paused: bool):
         super().__init__(
-            label="Resume" if paused else "Pause",
+            label="Resume Pings" if paused else "Pause Pings",
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -1368,10 +1377,54 @@ class EventQuestPauseButton(discord.ui.Button):
         await self.owner.toggle_pause(interaction)
 
 
+class EventQuestNavigationButton(discord.ui.Button):
+    def __init__(self, owner: EventQuestView, label: str):
+        super().__init__(
+            label=label,
+            style=discord.ButtonStyle.primary,
+            row=3,
+        )
+        self.owner = owner
+        self.action = label
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        snapshot = self.owner.cog.event_helper_snapshot(self.owner.guild_id)
+        if self.action == "View Quest Order":
+            goals = snapshot.get("catch_goals", [])
+            value = "\n".join(
+                f"{index}. {goal['text']}"
+                for index, goal in enumerate(goals, 1)
+            ) or "Run `@Pokétwo ev q` to load quests."
+            embed = discord.Embed(
+                title="Quest Order",
+                description=value,
+                color=discord.Color.blurple(),
+            )
+        elif self.action == "Completion Pings":
+            embed = discord.Embed(
+                title="Completion Pings",
+                description="Completion pings are enabled when the Quest Helper is active.",
+                color=discord.Color.blurple(),
+            )
+        elif self.action == "Quest Tools":
+            embed = discord.Embed(
+                title="Quest Tools",
+                description="Use 1–5 or All to select catch quests, and Stop to clear the helper.",
+                color=discord.Color.blurple(),
+            )
+        else:
+            embed = discord.Embed(
+                title="Spawn Rates",
+                description="Use `v!sr <pokemon>` to view a Pokémon's spawn rate.",
+                color=discord.Color.blurple(),
+            )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
 class EventQuestStopButton(discord.ui.Button):
     def __init__(self, owner: EventQuestView):
         super().__init__(
-            label="Stop",
+            label="Stop Pings",
             style=discord.ButtonStyle.danger,
             row=0,
         )
@@ -4334,6 +4387,14 @@ class PokéTwoNamingBot(commands.Cog):
             self.sync_event_helper_collection(message.guild.id, uid)
 
         if send_helper:
+            sent_ids = self.bot_state.setdefault(
+                "event_helper_sent_messages",
+                {},
+            ).setdefault(str(message.guild.id), [])
+            message_id = getattr(message, "id", None)
+            if message_id is not None and str(message_id) in sent_ids:
+                self.save_bot_state()
+                return
             helper = EventQuestView(self, 0, message.guild.id)
             helper_embed = helper.build_embed()
             if catch_goals:
@@ -4367,6 +4428,9 @@ class PokéTwoNamingBot(commands.Cog):
                 embed=helper_embed,
                 view=helper,
             )
+            if message_id is not None:
+                sent_ids.append(str(message_id))
+                sent_ids[:] = dict.fromkeys(sent_ids[-500:])
         self.save_bot_state()
 
     def quest_ping_regions(
@@ -5827,6 +5891,11 @@ class PokéTwoNamingBot(commands.Cog):
             ctx = await self.bot.get_context(message)
             await self.grab_reserves(ctx, h_mode=True)
             return
+        if message.guild is not None:
+            await self.handle_event_quest_message(
+                message,
+                send_helper=True,
+            )
         # Check if message is from Pokétwo bot
         if message.author.id == POKETWO_BOT_ID:
             remove_caught_dex_entry(self, message)
@@ -5836,10 +5905,6 @@ class PokéTwoNamingBot(commands.Cog):
                 str(message.guild.id), {}
             ).get("starboard"):
                 await self.starboard_service.handle(message)
-            await self.handle_event_quest_message(
-                message,
-                send_helper=True,
-            )
             if message.guild and self.premium_tier(message.guild.id) is None:
                 return
             if (

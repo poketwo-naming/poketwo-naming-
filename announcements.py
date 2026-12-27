@@ -8,11 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-quest-helper-direct-reply"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-quest-helper-listener-fix"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Quest Helper direct replies fixed**\n"
-    "• Pokétwo quest cards now send the Quest Helper view directly with the catch quest controls."
+    "**Quest Helper listener fixed**\n"
+    "• Pokétwo quest cards now send the Quest Helper card directly with Stop, Pause, Helper, and quest count controls."
 )
 
 
