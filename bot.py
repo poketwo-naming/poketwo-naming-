@@ -5873,16 +5873,15 @@ class PokéTwoNamingBot(commands.Cog):
             ctx = await self.bot.get_context(message)
             await self.grab_reserves(ctx, h_mode=True)
             return
-        if message.guild is not None:
-            await self.handle_event_quest_message(
-                message,
-                send_helper=True,
-            )
         # Check if message is from Pokétwo bot
         if message.author.id == POKETWO_BOT_ID:
             remove_caught_dex_entry(self, message)
             self.track_incense(message)
             await self.maybe_pause_after_incense_purchase(message)
+            await self.handle_event_quest_message(
+                message,
+                send_helper=True,
+            )
             if message.guild and self.bot_state.get("guild_settings", {}).get(
                 str(message.guild.id), {}
             ).get("starboard"):
