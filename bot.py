@@ -39,7 +39,7 @@ from dex_tracking import (
 from profile_card import build_profile_card
 from pokemon_recognition import PokemonImageRecognizer
 from profile_tracking import BackfillProgress, ProfileTrackingService
-from starboard import StarboardService, StarboardSettingsView
+from starboard import StarboardService, StarboardSettingsView, parse_catch
 from roles_channels import RolesChannelsSettingsView
 from tools.build_pokemon_types import (
     CUSTOM_SPRITE_IDENTIFIERS,
@@ -3838,6 +3838,23 @@ class PokéTwoNamingBot(commands.Cog):
                         f"<@{user_id}>" for user_id in quest_pingers
                     )
                     content.append(f"Quest pings: {mentions}")
+                already_pinged = set(
+                    shiny_hunters
+                    + collection_owners
+                    + dex_owners
+                    + type_pingers
+                    + quest_pingers
+                )
+                event_pingers = [
+                    user_id
+                    for user_id in self.event_quest_ping_owners(guild_id, pokemon_name)
+                    if user_id not in already_pinged
+                ]
+                if event_pingers:
+                    content.append(
+                        "Event quest pings: "
+                        + ", ".join(f"<@{user_id}>" for user_id in event_pingers)
+                    )
             if assisted and not is_missingno:
                 content.append(f"Click to Copy -> `{copy_command}`")
         elif assisted and not is_missingno:
@@ -3950,8 +3967,24 @@ class PokéTwoNamingBot(commands.Cog):
             ).get(str(guild_id), {}).items()
             if pokemon_name in pokemon_names
             and self.pings_enabled(user_id, "collection")
+            and not self.is_temporary_event_collection(guild_id, user_id, pokemon_name)
         ]
         return self.current_guild_member_ids(guild_id, owners)
+
+    def is_temporary_event_collection(
+        self, guild_id: int, user_id: str, pokemon_name: str
+    ) -> bool:
+        helpers = self.bot_state.get("quest_helpers", {})
+        guilds = (
+            helpers.values()
+            if self.global_sync_enabled(int(user_id), "collection")
+            else (helpers.get(str(guild_id), {}),)
+        )
+        return any(
+            guild.get(user_id, {}).get("temporary_additions", {}).get(pokemon_name)
+            is False
+            for guild in guilds
+        )
 
     def current_guild_member_ids(
         self,
@@ -4192,6 +4225,7 @@ class PokéTwoNamingBot(commands.Cog):
                 if not was_already_present and name in collection:
                     collection.remove(name)
             settings["temporary_additions"] = {}
+            self.sync_global_change(guild_id, user_id, "collection")
         self.save_bot_state()
         return bool(settings["enabled"])
 
@@ -4210,6 +4244,7 @@ class PokéTwoNamingBot(commands.Cog):
         settings["enabled"] = False
         settings["catch_count"] = 0
         settings["paused"] = False
+        self.sync_global_change(guild_id, user_id, "collection")
         self.save_bot_state()
 
     def parse_event_catch_goals(self, text: str) -> list[dict]:
@@ -4248,6 +4283,7 @@ class PokéTwoNamingBot(commands.Cog):
                 r"flying|psychic|bug|rock|ghost|dragon|dark|steel|fairy|normal)-type\b",
                 clean,
             )
+            gender_match = re.search(r"(?i)\b(male|female)\s+gender\b", clean)
 
             requirement = {"kind": "generic", "value": None}
             if region_match:
@@ -4258,6 +4294,11 @@ class PokéTwoNamingBot(commands.Cog):
                 pokemon_type = type_match.group(1).casefold()
                 if pokemon_type in TYPE_NAMES:
                     requirement = {"kind": "type", "value": pokemon_type}
+            elif gender_match:
+                requirement = {
+                    "kind": "gender",
+                    "value": gender_match.group(1).casefold(),
+                }
             else:
                 resolved = None
                 if remainder and hasattr(self, "class_names") and hasattr(
@@ -4297,7 +4338,124 @@ class PokéTwoNamingBot(commands.Cog):
                 for name in self.pokemon_species
                 if value in self._get_pokemon_regions(name)
             ]
+        if kind in {"generic", "gender"}:
+            return [
+                name
+                for name, species in self.pokemon_species.items()
+                if species != "MissingNo"
+            ]
         return []
+
+    def event_quest_ping_owners(self, guild_id: int, pokemon_name: str) -> list[str]:
+        """Return users with globally active event quests matching this spawn."""
+        if pokemon_name.casefold() == "missingno":
+            return []
+        owners = []
+        pokemon_regions = None
+        for source_guild_id, helpers in self.bot_state.get("quest_helpers", {}).items():
+            for user_id, settings in helpers.items():
+                count = int(settings.get("catch_count", 0))
+                if (
+                    not settings.get("enabled")
+                    or settings.get("paused")
+                    or count <= 0
+                    or not self.pings_enabled(user_id, "questping")
+                ):
+                    continue
+                snapshot = self.event_helper_snapshot(int(source_guild_id), int(user_id))
+                goals = [
+                    goal for goal in snapshot.get("catch_goals", [])
+                    if not goal.get("complete")
+                ]
+                if count != 10:
+                    goals = goals[:count]
+                for goal in goals:
+                    requirement = goal.get("requirement", {})
+                    kind = requirement.get("kind")
+                    value = requirement.get("value")
+                    if kind == "region":
+                        if pokemon_regions is None:
+                            pokemon_regions = self._get_pokemon_regions(pokemon_name)
+                        matches = value in pokemon_regions
+                    elif kind == "type":
+                        matches = value in self.pokemon_types.get(pokemon_name, [])
+                    elif kind == "pokemon":
+                        matches = value == pokemon_name
+                    elif kind in {"generic", "gender"}:
+                        matches = True
+                    else:
+                        matches = False
+                    if matches:
+                        owners.append(user_id)
+                        break
+        return self.current_guild_member_ids(guild_id, list(dict.fromkeys(owners)))
+
+    def update_event_quests_from_catch(self, message) -> None:
+        if message.guild is None:
+            return
+        catch = parse_catch(message)
+        if catch is None:
+            return
+        snapshots = [
+            (guild_id, guild_snapshots[catch.user_id])
+            for guild_id, guild_snapshots in self.bot_state.get(
+                "event_quest_snapshots", {}
+            ).items()
+            if catch.user_id in guild_snapshots
+        ]
+        if not snapshots:
+            return
+        name = catch.pokemon
+        if name.casefold() == "nidoran" and catch.gender == "♂":
+            name = "Nidoran male"
+        pokemon_name = self.resolve_pokemon_name(name)
+        if pokemon_name is None or pokemon_name not in self.pokemon_species:
+            logging.getLogger(__name__).warning(
+                "Could not resolve Pokémon in event quest catch: %s", name
+            )
+            return
+        changed = False
+        for guild_id, snapshot in snapshots:
+            snapshot_changed = False
+            for goal in snapshot.get("catch_goals", []):
+                if goal.get("complete"):
+                    continue
+                requirement = goal.get("requirement", {})
+                kind = requirement.get("kind")
+                value = requirement.get("value")
+                if kind == "region":
+                    matches = value in self._get_pokemon_regions(pokemon_name)
+                elif kind == "type":
+                    matches = value in self.pokemon_types.get(pokemon_name, [])
+                elif kind == "pokemon":
+                    matches = value == pokemon_name
+                elif kind == "gender":
+                    matches = catch.gender == {"male": "♂", "female": "♀"}.get(value)
+                elif kind == "generic":
+                    matches = bool(
+                        re.search(
+                            r"(?i)\bcatch\s+\d+\s+pok[eé]mon\b",
+                            goal.get("text", ""),
+                        )
+                    )
+                else:
+                    matches = False
+                if not matches:
+                    continue
+                goal["progress"] = min(goal["target"], goal["progress"] + 1)
+                goal["complete"] = goal["progress"] >= goal["target"]
+                goal["text"] = re.sub(
+                    r"\(\s*\d+\s*/\s*\d+\s*\)",
+                    f"({goal['progress']}/{goal['target']})",
+                    goal["text"],
+                    count=1,
+                )
+                snapshot_changed = True
+            if snapshot_changed:
+                self.sync_event_helper_collection(int(guild_id), int(catch.user_id))
+                changed = True
+        if changed:
+            self.save_bot_state()
 
     def sync_event_helper_collection(
         self,
@@ -4306,8 +4464,6 @@ class PokéTwoNamingBot(commands.Cog):
     ) -> None:
         settings = self.event_helper_settings(guild_id, user_id)
         if not settings.get("enabled", False):
-            return
-        if settings.get("paused", False):
             return
         count = int(settings.get("catch_count", 0))
         if count == 0:
@@ -6000,6 +6156,7 @@ class PokéTwoNamingBot(commands.Cog):
         # Check if message is from Pokétwo bot
         if message.author.id == POKETWO_BOT_ID:
             remove_caught_dex_entry(self, message)
+            self.update_event_quests_from_catch(message)
             self.track_incense(message)
             await self.maybe_pause_after_incense_purchase(message)
             await self.handle_event_evolve_list(message)
@@ -6270,6 +6427,11 @@ class PokéTwoNamingBot(commands.Cog):
                         inline=True,
                     )
                 dex_owners = dex_ping_owners(self, message.guild.id, pokemon_name)
+                event_owners = self.event_quest_ping_owners(
+                    message.guild.id, pokemon_name
+                )
+            else:
+                event_owners = []
             if image_data is None:
                 raise RuntimeError("Low-confidence spawn review requires its image")
             embed.set_image(url="attachment://spawn-review.webp")
@@ -6286,10 +6448,22 @@ class PokéTwoNamingBot(commands.Cog):
                 "file": discord.File(review_buffer, filename="spawn-review.webp"),
                 "view": SpawnReviewView(self, pokemon_name, image_data),
             }
+            ping_lines = []
             if dex_owners:
-                send_kwargs["content"] = "Dex pings: " + ", ".join(
-                    f"<@{user_id}>" for user_id in dex_owners
+                ping_lines.append(
+                    "Dex pings: "
+                    + ", ".join(f"<@{user_id}>" for user_id in dex_owners)
                 )
+            event_owners = [
+                user_id for user_id in event_owners if user_id not in dex_owners
+            ]
+            if event_owners:
+                ping_lines.append(
+                    "Event quest pings: "
+                    + ", ".join(f"<@{user_id}>" for user_id in event_owners)
+                )
+            if ping_lines:
+                send_kwargs["content"] = "\n".join(ping_lines)
         else:
             content, embed = self.format_spawn_prediction(
                 pokemon_name,

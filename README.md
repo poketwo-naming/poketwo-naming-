@@ -360,6 +360,19 @@ the current server as the source; turning it off leaves the current copies in
 place and future changes become server-specific. New servers are synced too.
 Only current server members receive spawn pings.
 
+For event quests, show Pokétwo's Showdown Tasks card and use **Helper On**.
+`v!event` selects the first 1–5 or all incomplete catch quests and can pause
+or stop the helper. Matching Pokémon are temporarily added to your collection
+and removed as quests complete; existing collection entries are retained.
+Event quest pings work across shared servers independently of collection-ping
+mute settings, but reserved spawns are still suppressed. Gender cannot be
+determined from the spawn image, so gender quests ping for potential matches;
+only catches with the required gender advance them.
+
+The helper advances recognized catch quests from Pokétwo confirmations it
+observes. If catches occur while the bot is offline or outside its shared
+servers, show the current Pokétwo task card again to refresh progress.
+
 For Pokédex tracking, select a catch goal in `v!dexhelp` first (1 by default,
 or 10, 100, 1,000, or 10,000). Reply to your Pokétwo Pokédex list with
 `v!dex append`, then use Pokétwo's page arrows to import more pages in order.

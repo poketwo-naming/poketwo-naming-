@@ -8,11 +8,13 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-showdown-task-trigger"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-event-quest-ping-routing"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Event quest reply trigger fixed**\n"
-    "• The Quest Helper reply now appears only for Pokétwo's Showdown Tasks card."
+    "**Event quest pings fixed**\n"
+    "• Active event quests now ping across shared servers even when collection pings are muted.\n"
+    "• The selected active quests add temporary collection entries and remove them as quests complete.\n"
+    "• Pausing the helper stops its temporary quest pings."
 )
 
 

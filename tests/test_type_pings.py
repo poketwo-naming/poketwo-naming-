@@ -233,6 +233,224 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await view.interaction_check(other))
         self.assertNotIn("789", self.cog.bot_state["quest_helpers"]["123"])
 
+    async def test_alola_helper_pings_globally_even_if_collection_is_muted(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.pokemon_species["Rowlet"] = 722
+        self.cog.pokemon_types["Rowlet"] = ["grass"]
+        self.cog.pokemon_best_names["Rowlet"] = "Rowlet"
+        self.cog.bot_state["afk"]["456"] = {"collection": True}
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {
+                "catch_goals": self.cog.parse_event_catch_goals(
+                    "❄ Catch 8 pokémon from the Alola region (0/8)"
+                )
+            }
+        }
+        self.cog.set_event_helper_count(123, 456, 1)
+        self.cog.toggle_event_helper(123, 456)
+
+        content, _ = self.cog.format_spawn_prediction("Rowlet", 90, 999)
+
+        self.assertIn("Event quest pings: <@456>", content)
+
+    async def test_paused_helper_does_not_ping_its_temporary_collection(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.pokemon_species["Rowlet"] = 722
+        self.cog.pokemon_types["Rowlet"] = ["grass"]
+        self.cog.pokemon_best_names["Rowlet"] = "Rowlet"
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {
+                "catch_goals": self.cog.parse_event_catch_goals(
+                    "❄ Catch 8 pokémon from the Alola region (0/8)"
+                )
+            }
+        }
+        self.cog.set_event_helper_count(123, 456, 1)
+        self.cog.toggle_event_helper(123, 456)
+        self.cog.toggle_event_helper_pause(123, 456)
+
+        content, _ = self.cog.format_spawn_prediction("Rowlet", 90, 123)
+
+        self.assertNotIn("<@456>", content)
+
+    async def test_selected_quest_count_updates_and_cleans_temporary_collection(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.pokemon_species["Rowlet"] = 722
+        self.cog.pokemon_types["Rowlet"] = ["grass"]
+        self.cog.bot_state["collections"]["123"] = {"456": ["Charmander"]}
+        goals = self.cog.parse_event_catch_goals(
+            "❄ Catch 8 pokémon from the Alola region (0/8)\n"
+            "❄ Catch 4 fire-type pokémon (0/4)\n"
+            "❄ Catch 5 Female gender pokémon (0/5)"
+        )
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {"catch_goals": goals}
+        }
+        self.cog.set_event_helper_count(123, 456, 1)
+        self.cog.toggle_event_helper(123, 456)
+        collection = self.cog.bot_state["collections"]["123"]["456"]
+        self.assertIn("Rowlet", collection)
+        self.assertNotIn("Bulbasaur", collection)
+
+        goals[0]["complete"] = True
+        self.cog.sync_event_helper_collection(123, 456)
+        self.assertNotIn("Rowlet", collection)
+        self.assertEqual(collection, ["Charmander"])
+        goals[0]["complete"] = False
+        self.cog.sync_event_helper_collection(123, 456)
+
+        self.cog.set_event_helper_count(123, 456, 2)
+        self.assertNotIn("Bulbasaur", collection)
+        self.cog.set_event_helper_count(123, 456, 3)
+        self.assertIn("Bulbasaur", collection)
+        self.cog.set_event_helper_count(123, 456, 10)
+        self.assertIn("Bulbasaur", collection)
+
+        for goal in goals:
+            goal["complete"] = True
+        self.cog.sync_event_helper_collection(123, 456)
+        self.assertEqual(collection, ["Charmander"])
+        self.assertFalse(self.cog.event_helper_settings(123, 456)["enabled"])
+
+    async def test_event_quest_pings_respect_membership_and_reservations(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.pokemon_species["Rowlet"] = 722
+        self.cog.pokemon_types["Rowlet"] = ["grass"]
+        self.cog.pokemon_best_names["Rowlet"] = "Rowlet"
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {
+                "catch_goals": self.cog.parse_event_catch_goals(
+                    "❄ Catch 8 pokémon from the Alola region (0/8)"
+                )
+            }
+        }
+        self.cog.set_event_helper_count(123, 456, 1)
+        self.cog.toggle_event_helper(123, 456)
+        guild = SimpleNamespace(get_member=Mock(return_value=None))
+        self.cog.bot = SimpleNamespace(get_guild=Mock(return_value=guild))
+
+        content, _ = self.cog.format_spawn_prediction("Rowlet", 90, 999)
+        self.assertNotIn("<@456>", content)
+
+        guild.get_member.return_value = SimpleNamespace(id=456)
+        self.cog.bot_state["reserves"]["999"] = {"Rowlet": ["789"]}
+        content, _ = self.cog.format_spawn_prediction("Rowlet", 90, 999)
+        self.assertNotIn("<@456>", content)
+        self.assertIn("<@789>", content)
+
+    async def test_event_ping_uses_only_selected_incomplete_quests(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.pokemon_species["Rowlet"] = 722
+        goals = self.cog.parse_event_catch_goals(
+            "❄ Catch 8 pokémon from the Alola region (0/8)\n"
+            "❄ Catch 4 fire-type pokémon (0/4)"
+        )
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {"catch_goals": goals}
+        }
+        self.cog.set_event_helper_count(123, 456, 1)
+        self.cog.toggle_event_helper(123, 456)
+        self.assertEqual(self.cog.event_quest_ping_owners(123, "Rowlet"), ["456"])
+        self.assertEqual(self.cog.event_quest_ping_owners(123, "Charmander"), [])
+
+        self.cog.set_event_helper_count(123, 456, 2)
+        self.assertEqual(self.cog.event_quest_ping_owners(123, "Charmander"), ["456"])
+        self.cog.set_event_helper_count(123, 456, 1)
+        goals[0]["complete"] = True
+        self.cog.sync_event_helper_collection(123, 456)
+        self.assertEqual(self.cog.event_quest_ping_owners(123, "Rowlet"), [])
+        self.assertEqual(self.cog.event_quest_ping_owners(123, "Charmander"), ["456"])
+
+    async def test_global_collection_sync_removes_only_temporary_entries_on_stop(self):
+        self.cog.pokemon_species["Rowlet"] = 722
+        self.cog.pokemon_types["Rowlet"] = ["grass"]
+        self.cog.bot_state["collections"]["123"] = {"456": ["Charmander"]}
+        self.cog.bot_state["global_sync"] = {"456": {"collection": ["Charmander"]}}
+        self.cog.bot = SimpleNamespace(
+            guilds=[SimpleNamespace(id=123), SimpleNamespace(id=999)]
+        )
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {
+                "catch_goals": self.cog.parse_event_catch_goals(
+                    "❄ Catch 8 pokémon from the Alola region (0/8)"
+                )
+            }
+        }
+        self.cog.set_event_helper_count(123, 456, 1)
+        self.cog.toggle_event_helper(123, 456)
+        self.assertIn("Rowlet", self.cog.bot_state["collections"]["999"]["456"])
+
+        self.cog.stop_event_helper(123, 456)
+
+        self.assertEqual(self.cog.bot_state["collections"]["123"]["456"], ["Charmander"])
+        self.assertEqual(self.cog.bot_state["collections"]["999"]["456"], ["Charmander"])
+
+    async def test_confirmed_catches_advance_quests_and_update_collection(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.pokemon_species["Rowlet"] = 722
+        self.cog.pokemon_types["Rowlet"] = ["grass"]
+        self.cog.class_names = {"rowlet": "Rowlet", "charmander": "Charmander"}
+        self.cog.pokemon_aliases = {}
+        goals = self.cog.parse_event_catch_goals(
+            "❄ Catch 1 pokémon from the Alola region (0/1)\n"
+            "❄ Catch 2 fire-type pokémon (0/2)"
+        )
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {"catch_goals": goals}
+        }
+        self.cog.set_event_helper_count(123, 456, 1)
+        self.cog.toggle_event_helper(123, 456)
+        collection = self.cog.bot_state["collections"]["123"]["456"]
+        self.assertIn("Rowlet", collection)
+
+        message = SimpleNamespace(
+            guild=SimpleNamespace(id=999),
+            content="Congratulations <@456>! You caught a Level 8 Rowlet (50.00%)!",
+            embeds=[],
+        )
+        self.cog.update_event_quests_from_catch(message)
+
+        self.assertTrue(goals[0]["complete"])
+        self.assertIn("(1/1)", goals[0]["text"])
+        self.assertNotIn("Rowlet", collection)
+        self.assertIn("Charmander", collection)
+        self.assertTrue(self.cog.event_helper_settings(123, 456)["enabled"])
+
+        message.content = (
+            "Congratulations <@456>! You caught a Level 8 Charmander (50.00%)!"
+        )
+        self.cog.update_event_quests_from_catch(message)
+        self.cog.update_event_quests_from_catch(message)
+        self.assertTrue(goals[1]["complete"])
+        self.assertEqual(collection, [])
+        self.assertFalse(self.cog.event_helper_settings(123, 456)["enabled"])
+
+    async def test_gender_quest_only_advances_for_matching_gender(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.class_names = {"charmander": "Charmander"}
+        self.cog.pokemon_aliases = {}
+        goals = self.cog.parse_event_catch_goals(
+            "❄ Catch 1 Female gender pokémon (0/1)"
+        )
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {"catch_goals": goals}
+        }
+        self.cog.set_event_helper_count(123, 456, 1)
+        self.cog.toggle_event_helper(123, 456)
+        message = SimpleNamespace(
+            guild=SimpleNamespace(id=123),
+            content="Congratulations <@456>! You caught a Level 8 Charmander ♂ (50.00%)!",
+            embeds=[],
+        )
+        self.cog.update_event_quests_from_catch(message)
+        self.assertFalse(goals[0]["complete"])
+
+        message.content = (
+            "Congratulations <@456>! You caught a Level 8 Charmander ♀ (50.00%)!"
+        )
+        self.cog.update_event_quests_from_catch(message)
+        self.assertTrue(goals[0]["complete"])
+
     async def test_spawn_message_does_not_send_event_reply(self):
         channel = SimpleNamespace(send=AsyncMock())
         message = SimpleNamespace(

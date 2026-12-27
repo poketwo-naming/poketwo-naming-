@@ -657,6 +657,21 @@ class SpawnThumbnailTests(unittest.IsolatedAsyncioTestCase):
             self.channel.send.await_args.kwargs["content"], "Dex pings: <@456>"
         )
 
+    async def test_low_confidence_review_sends_event_quest_mentions(self):
+        self.channel.id = TRAINING_REVIEW_CHANNEL_ID
+        self.recognize.return_value = ("Pikachu", 20.0, 0.02)
+        self.cog.pokemon_types = {"Pikachu": []}
+        self.cog.reserve_user_ids = Mock(return_value=[])
+        self.cog.collection_owners_for_spawn = Mock(return_value=[])
+        self.cog.event_quest_ping_owners = Mock(return_value=["456"])
+
+        await self.cog.handle_poketwo_spawn(self.message)
+
+        self.assertEqual(
+            self.channel.send.await_args.kwargs["content"],
+            "Event quest pings: <@456>",
+        )
+
     async def test_identical_images_reuse_prediction_but_changed_images_do_not(self):
         self.recognize.side_effect = [
             ("Pikachu", 99.0, 0.02),
