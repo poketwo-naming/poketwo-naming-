@@ -4366,8 +4366,6 @@ class PokéTwoNamingBot(commands.Cog):
             await message.channel.send(
                 embed=helper_embed,
                 view=helper,
-                reference=message,
-                mention_author=False,
             )
         self.save_bot_state()
 

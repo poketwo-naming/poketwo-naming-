@@ -8,6 +8,7 @@ from discord.ext.commands.view import StringView
 
 from bot import (
     EventQuestView,
+    POKETWO_BOT_ID,
     PokéTwoNamingBot,
     QuestPingView,
     TYPE_EMOJIS,
@@ -449,6 +450,33 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         sent = channel.send.await_args.kwargs
         self.assertIsInstance(sent["embed"], discord.Embed)
         self.assertIn("Catch 25 Pokémon", sent["embed"].fields[-1].value)
+        self.assertIsInstance(sent["view"], EventQuestView)
+
+    async def test_poketwo_on_message_sends_event_helper_reply(self):
+        self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=999))
+        self.cog.bot_state["guild_settings"] = {}
+        self.cog.track_incense = Mock()
+        self.cog.maybe_pause_after_incense_purchase = AsyncMock()
+        self.cog.premium_tier = Mock(return_value=None)
+        channel = SimpleNamespace(id=10, send=AsyncMock())
+        guild = SimpleNamespace(id=123)
+        embed = discord.Embed(
+            title="Showdown Tasks (5/6)",
+            description="Catch 25 Pokémon (13/25)",
+        )
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            guild=guild,
+            channel=channel,
+            content="",
+            embeds=[embed],
+        )
+
+        await PokéTwoNamingBot.on_message(self.cog, message)
+
+        channel.send.assert_awaited_once()
+        sent = channel.send.await_args.kwargs
+        self.assertIsInstance(sent["embed"], discord.Embed)
         self.assertIsInstance(sent["view"], EventQuestView)
 
     async def test_event_helper_completed_goals_disable_helper_and_keep_existing_collection(self):
