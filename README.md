@@ -213,7 +213,9 @@ egg groups and gender; mixed-gender species need their gender visible in the
 list that was appended.
 The plain-text result shows the selected box name and pair count, with an
 inline daycare command for phone copying and a fenced command block for PC
-copying. Large pair lists are split across multiple messages.
+copying. **Next Pairs** shows the next compatible pairs without removing anything
+from the box; it cannot detect Pokémon already in Pokétwo's daycare. Large pair
+lists are split across multiple messages.
 The `/dc` box option suggests your boxes as you type; `count` must be at least
 1 and returns up to the number of compatible pairs available.
 On startup, global application commands are synced automatically. If Discord
@@ -454,6 +456,7 @@ For Psychic and Poison Silvally predictions, recognition checks their pink and
 purple markings when the colors are clear; otherwise it keeps the model's guess.
 Reported Smearguru, Venipede, Salandit, Trevenant, Kubfu, and Luxray images
 also have reference matches for resized and compressed versions.
+The new Angel chimecho event image is also a close-match reference.
 
 Commit `pokemon_image_refinements.npz` afterwards.
 

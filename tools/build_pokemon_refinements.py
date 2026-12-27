@@ -106,9 +106,14 @@ DEFAULT_CLASSES.extend(
 def build_reported_references(recognizer):
     class_ids = {str(name): i for i, name in enumerate(recognizer.classes)}
     embeddings, labels = [], []
-    source = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "spawns"
-    for filename, name in REPORTED_IMAGES:
-        with Image.open(source / filename) as image:
+    root = Path(__file__).resolve().parents[1]
+    source = root / "tests" / "fixtures" / "spawns"
+    images = [(source / filename, name) for filename, name in REPORTED_IMAGES]
+    images.append(
+        (root / "event" / "Angel chimecho" / "image copy 8.png", "Angel chimecho")
+    )
+    for path, name in images:
+        with Image.open(path) as image:
             variants = [image] + [
                 image.resize((width, round(width * image.height / image.width)))
                 for width in (384, 320, 280, 256, 232)

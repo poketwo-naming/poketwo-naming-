@@ -10,6 +10,22 @@ from PIL import Image, ImageDraw, ImageOps
 from pokemon_recognition import PokemonImageRecognizer, preprocess, preprocess_mouse
 
 
+class EventReferenceTests(unittest.TestCase):
+    def test_angel_chimecho_reference_corrects_a_wrong_centroid(self):
+        recognizer = PokemonImageRecognizer()
+        class_id = list(recognizer.classes).index("Angel chimecho")
+        recognizer.centroids[class_id] = 0
+        image_path = (
+            Path(__file__).resolve().parents[1]
+            / "event" / "Angel chimecho" / "image copy 8.png"
+        )
+        with Image.open(image_path) as image:
+            for width in (image.width, 320):
+                variant = image.resize((width, round(width * image.height / image.width)))
+                with self.subTest(width=width):
+                    self.assertEqual(recognizer.recognize(variant)[0], "Angel chimecho")
+
+
 class PokemonRecognitionTests(unittest.TestCase):
     def setUp(self):
         self.recognizer = PokemonImageRecognizer.__new__(PokemonImageRecognizer)

@@ -492,6 +492,60 @@ class BreedingBoxTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("daycare add 1 2", output)
         self.assertIn("daycare add 3 4", output)
 
+    async def test_next_daycare_pairs_keep_box_and_advance_in_batches(self):
+        boxes = self.service.user_boxes(123, 456)
+        items = [
+            {"name": "Pikachu", "gender": gender, "tags": [],
+             "pokemon_id": str(number)}
+            for number, gender in [
+                (1, "male"), (2, "female"), (3, "male"),
+                (4, "female"), (5, "male"), (6, "female"),
+            ]
+        ]
+        boxes["Daycare"] = {"items": items}
+        self.service.species_cache[25] = {"gender_rate": 4, "egg_groups": ("field",)}
+
+        await self.service.show_daycare_pairs(self.ctx, "Daycare", limit=2)
+        view = self.ctx.send.await_args.kwargs["view"]
+        self.assertFalse(view.next_pairs.disabled)
+        interaction = SimpleNamespace(
+            user=self.ctx.author,
+            response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        await view.next_pairs.callback(interaction)
+
+        output = interaction.followup.send.await_args.args[0]
+        self.assertIn("daycare add 5 6", output)
+        self.assertNotIn("daycare add 1 2", output)
+        self.assertIn("Requested 2; only 1 available.", output)
+        self.assertTrue(interaction.followup.send.await_args.kwargs["view"].next_pairs.disabled)
+        self.assertEqual(boxes["Daycare"]["items"], items)
+
+    async def test_next_daycare_pairs_reject_changed_box(self):
+        boxes = self.service.user_boxes(123, 456)
+        boxes["Daycare"] = {
+            "items": [
+                {"name": "Pikachu", "gender": gender, "tags": [],
+                 "pokemon_id": str(number)}
+                for number, gender in [(1, "male"), (2, "female"), (3, "male"), (4, "female")]
+            ]
+        }
+        self.service.species_cache[25] = {"gender_rate": 4, "egg_groups": ("field",)}
+        await self.service.show_daycare_pairs(self.ctx, "Daycare", limit=1)
+        view = self.ctx.send.await_args.kwargs["view"]
+        boxes["Daycare"]["items"].pop()
+        interaction = SimpleNamespace(
+            user=self.ctx.author,
+            response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+
+        await view.next_pairs.callback(interaction)
+
+        self.assertIn("box changed", interaction.response.send_message.await_args.args[0])
+        interaction.followup.send.assert_not_awaited()
+
     async def test_daycare_splits_many_pairs_within_discord_message_limit(self):
         boxes = self.service.user_boxes(123, 456)
         boxes["purmel"] = {

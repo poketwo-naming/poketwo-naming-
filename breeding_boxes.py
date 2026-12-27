@@ -233,15 +233,24 @@ class ResetBreedingBoxesView(discord.ui.View):
 
 
 class DaycarePairView(discord.ui.View):
-    """Interactive view for daycare pair output with Put Back button."""
+    """Controls for viewing the next batch of daycare pairs."""
 
-    def __init__(self, service, guild_id: int, user_id: int, box_name: str, used_pairs: list[tuple[int, int]]):
+    def __init__(
+        self, service, guild_id: int, user_id: int, box_name: str,
+        candidates: list[dict], pairs: list[tuple[int, int]],
+        settings: dict, offset: int, limit: int,
+    ):
         super().__init__(timeout=300)
         self.service = service
         self.guild_id = guild_id
         self.user_id = user_id
         self.box_name = box_name
-        self.used_pairs = used_pairs  # List of (pokemon_id_1, pokemon_id_2) tuples
+        self.candidates = candidates
+        self.pairs = pairs
+        self.settings = settings
+        self.offset = offset
+        self.limit = limit
+        self.next_pairs.disabled = offset + limit >= len(pairs)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id == self.user_id:
@@ -256,7 +265,7 @@ class DaycarePairView(discord.ui.View):
     async def put_back(self, interaction: discord.Interaction, button):
         del button
         boxes = self.service.user_boxes(self.guild_id, self.user_id)
-        _, box = self.service.resolve_box(boxes, self.box_name)
+        box = boxes.get(self.box_name)
         
         if box is None:
             await interaction.response.send_message(
@@ -265,11 +274,40 @@ class DaycarePairView(discord.ui.View):
             )
             return
         
-        # Put back all used pairs
-        await interaction.response.defer()
-        await interaction.followup.send(
-            f"✅ Put back {len(self.used_pairs)} pair(s) into **{self.box_name}**.",
+        await interaction.response.send_message(
+            f"Pokémon shown here are still in **{self.box_name}**; "
+            "no pairs need to be put back.",
             ephemeral=True,
+        )
+
+    @discord.ui.button(label="Next Pairs", style=discord.ButtonStyle.secondary)
+    async def next_pairs(self, interaction: discord.Interaction, button):
+        del button
+        boxes = self.service.user_boxes(self.guild_id, self.user_id)
+        box = boxes.get(self.box_name)
+        if box is None:
+            await interaction.response.send_message(
+                f"❌ Could not find box '{self.box_name}'.", ephemeral=True
+            )
+            return
+        remaining_ids = {
+            item.get("pokemon_id") for item in box.get("items", [])
+        }
+        next_offset = self.offset + self.limit
+        next_pairs = self.pairs[next_offset:next_offset + self.limit]
+        if any(
+            self.candidates[index]["pokemon_id"] not in remaining_ids
+            for pair in next_pairs for index in pair
+        ):
+            await interaction.response.send_message(
+                "❌ The box changed. Run the daycare command again for fresh pairs.",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.defer()
+        await self.service.send_daycare_pairs(
+            interaction.followup.send, self.guild_id, self.user_id, self.box_name,
+            self.candidates, self.pairs, self.settings, next_offset, self.limit,
         )
 
 
@@ -1340,7 +1378,17 @@ class BreedingBoxService:
             )
             return
         
-        displayed_pairs = pairs[:limit] if limit is not None else pairs
+        await self.send_daycare_pairs(
+            ctx.send, guild_id, ctx.author.id, box_name, candidates, pairs,
+            dict(settings), 0, limit,
+        )
+
+    async def send_daycare_pairs(
+        self, send, guild_id: int, user_id: int, box_name: str,
+        candidates: list[dict], pairs: list[tuple[int, int]], settings: dict,
+        offset: int, limit: int,
+    ):
+        displayed_pairs = pairs[offset:offset + limit]
         total_pairs = len(pairs)
         
         header = [
@@ -1358,7 +1406,6 @@ class BreedingBoxService:
         current_chunk = "\n".join(header)
         continuation = f"**Daycare Pairs — {box_name}** (continued)\n"
         chunk_has_content = False
-        used_pairs = []
 
         def message_length(text: str) -> int:
             return len(text.encode("utf-16-le")) // 2
@@ -1368,7 +1415,6 @@ class BreedingBoxService:
             second = candidates[right]
             first_id = first['pokemon_id']
             second_id = second['pokemon_id']
-            used_pairs.append((first_id, second_id))
             
             # Build the command based on add_options setting
             add_options_setting = settings.get("add_options", "none")
@@ -1436,7 +1482,7 @@ class BreedingBoxService:
         
         # Add remaining count if enabled
         if settings.get("show_remaining", True):
-            remaining_count = total_pairs - len(displayed_pairs)
+            remaining_count = total_pairs - offset - len(displayed_pairs)
             if remaining_count > 0:
                 remaining_text = f"\n{remaining_count} pair(s) remaining."
                 if message_length(current_chunk + remaining_text) > 2000:
@@ -1450,17 +1496,13 @@ class BreedingBoxService:
         if chunk_has_content:
             messages.append(current_chunk)
         
-        # Send messages with Put Back button on the last message
+        # Send controls on the last message.
         for i, message_content in enumerate(messages):
             if i == len(messages) - 1:
-                # Last message gets the Put Back button
                 view = DaycarePairView(
-                    self,
-                    ctx.guild.id if ctx.guild is not None else 0,
-                    ctx.author.id,
-                    box_name,
-                    used_pairs,
+                    self, guild_id, user_id, box_name, candidates, pairs,
+                    settings, offset, limit,
                 )
-                await ctx.send(message_content, view=view)
+                await send(message_content, view=view)
             else:
-                await ctx.send(message_content)
+                await send(message_content)
