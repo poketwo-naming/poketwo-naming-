@@ -4329,27 +4329,29 @@ class PokéTwoNamingBot(commands.Cog):
             content_lines.append("**Catch Quests**")
             for goal in catch_goals:
                 icon = "✅" if goal["complete"] else "⚪"
-                progress = "Complete" if goal["complete"] else (
-                    f"{goal['progress']}/{goal['target']}"
+                progress = (
+                    "Complete"
+                    if goal["complete"]
+                    else f"{goal['progress']}/{goal['target']}"
                 )
                 content_lines.append(f"{icon} {goal['text']} — {progress}")
-        if evolve_lines:
-            content_lines.append("**Evolve Quests**")
-            content_lines.extend(dict.fromkeys(evolve_lines))
-        if release_lines:
-            content_lines.append("**Release Quests**")
-            content_lines.extend(dict.fromkeys(release_lines))
-        content_lines.append("")
-        content_lines.append("**Quest Helper**")
-        content_lines.append(
-            "Import these quest targets into your collection and "
-            "use your configured active slots."
+        if evolve_lines or release_lines:
+            content_lines.append("**Non-Catch Quests**")
+            for line in dict.fromkeys([*release_lines, *evolve_lines]):
+                content_lines.append(line)
+        content_lines.extend(
+            [
+                "",
+                "**Quest Helper**",
+                "Import these quest targets into your collection and "
+                "use your configured active slots.",
+            ]
         )
         channel = getattr(message, "channel", None)
         if channel is None:
             return
         await channel.send(
-            content="\n".join(content_lines) or "Quest Helper",
+            content="\n".join(content_lines),
             view=helper,
             reference=message,
             mention_author=False,
@@ -5892,16 +5894,15 @@ class PokéTwoNamingBot(commands.Cog):
             ctx = await self.bot.get_context(message)
             await self.grab_reserves(ctx, h_mode=True)
             return
-        if message.guild is not None:
-            await self.handle_event_quest_message(
-                message,
-                send_helper=True,
-            )
         # Check if message is from Pokétwo bot
         if message.author.id == POKETWO_BOT_ID:
             remove_caught_dex_entry(self, message)
             self.track_incense(message)
             await self.maybe_pause_after_incense_purchase(message)
+            await self.handle_event_quest_message(
+                message,
+                send_helper=True,
+            )
             if message.guild and self.bot_state.get("guild_settings", {}).get(
                 str(message.guild.id), {}
             ).get("starboard"):
@@ -5995,6 +5996,10 @@ class PokéTwoNamingBot(commands.Cog):
         if after.author.id == POKETWO_BOT_ID:
             self.track_incense(after)
             await self.maybe_pause_after_incense_purchase(after)
+            await self.handle_event_quest_message(
+                after,
+                send_helper=False,
+            )
             if after.guild and self.bot_state.get("guild_settings", {}).get(
                 str(after.guild.id), {}
             ).get("starboard"):
@@ -7458,9 +7463,14 @@ class PokéTwoNamingBot(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Event quest helper can only be used inside a server.")
             return
-        await self.send_event_helper_card(
-            ctx.message,
-            target_user_id=ctx.author.id,
+        view = EventQuestView(
+            self,
+            ctx.author.id,
+            ctx.guild.id,
+        )
+        await ctx.send(
+            embed=view.build_embed(),
+            view=view,
         )
 
     @commands.command(name="questping", aliases=["qp"])
