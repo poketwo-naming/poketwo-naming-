@@ -4295,17 +4295,38 @@ class PokéTwoNamingBot(commands.Cog):
             self.sync_event_helper_collection(message.guild.id, uid)
 
         if send_helper:
+            helper = EventQuestView(self, 0, message.guild.id)
+            helper_embed = helper.build_embed()
+            if catch_goals:
+                lines = []
+                for index, goal in enumerate(catch_goals, 1):
+                    icon = "✅" if goal["complete"] else "⚪"
+                    progress = (
+                        "Complete"
+                        if goal["complete"]
+                        else f"{goal['progress']}/{goal['target']}"
+                    )
+                    lines.append(f"{icon} **{index}.** {goal['text']} — {progress}")
+                helper_embed.add_field(
+                    name="Catch Quests",
+                    value="\n".join(lines[:10])[:1024],
+                    inline=False,
+                )
+            if evolve_lines:
+                helper_embed.add_field(
+                    name="Evolve",
+                    value="\n".join(dict.fromkeys(evolve_lines))[:1024],
+                    inline=False,
+                )
+            if release_lines:
+                helper_embed.add_field(
+                    name="Release",
+                    value="\n".join(dict.fromkeys(release_lines))[:1024],
+                    inline=False,
+                )
             await message.channel.send(
-                embed=EventQuestView(
-                    self,
-                    0,
-                    message.guild.id,
-                ).build_embed(),
-                view=EventQuestView(
-                    self,
-                    0,
-                    message.guild.id,
-                ),
+                embed=helper_embed,
+                view=helper,
             )
         self.save_bot_state()
 
@@ -5778,7 +5799,7 @@ class PokéTwoNamingBot(commands.Cog):
                 await self.starboard_service.handle(message)
             await self.handle_event_quest_message(
                 message,
-                send_helper=False,
+                send_helper=True,
             )
             if message.guild and self.premium_tier(message.guild.id) is None:
                 return

@@ -422,6 +422,33 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(goals[1]["requirement"], {"kind": "type", "value": "ground"})
         self.assertEqual(goals[2]["requirement"], {"kind": "region", "value": "Alola"})
 
+    async def test_event_helper_sends_reply_for_poketwo_quest_embed(self):
+        embed = discord.Embed(
+            title="Showdown Tasks (5/6)",
+            description=(
+                "✅ Catch 25 Pokémon (13/25)\n"
+                "⚪ Catch 6 ground-type Pokémon (0/6)\n"
+                "⚪ Catch 8 Pokémon from the Alola region (0/8)"
+            ),
+        )
+        channel = SimpleNamespace(send=AsyncMock())
+        guild = SimpleNamespace(id=123)
+        message = SimpleNamespace(
+            guild=guild,
+            channel=channel,
+            content="",
+            embeds=[embed],
+            author=SimpleNamespace(id=987654),
+        )
+
+        await self.cog.handle_event_quest_message(message)
+
+        channel.send.assert_awaited_once()
+        sent = channel.send.await_args.kwargs
+        self.assertIsInstance(sent["embed"], discord.Embed)
+        self.assertIn("Catch 25 Pokémon", sent["embed"].fields[-1].value)
+        self.assertIsInstance(sent["view"], EventQuestView)
+
     async def test_event_helper_completed_goals_disable_helper_and_keep_existing_collection(self):
         self.cog.sync_global_change = Mock()
         self.cog.bot_state["collections"]["123"] = {"456": ["Bulbasaur"]}
