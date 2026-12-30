@@ -99,6 +99,7 @@ LOOP_LAG_INTERVAL_SECONDS = 0.5
 LOOP_LAG_WARNING_SECONDS = 0.25
 SLOW_SPAWN_LOG_SECONDS = 1.0
 MODEL_READ_VERSION = "V2.0.0"
+VIVILLON_EMOJI = "<a:vivillon:1530784657400926269>"
 TRAINING_REVIEWER_USER_IDS = {217819108329259008}
 BOT_STATE_FILE = os.getenv("BOT_STATE_FILE", "bot_state.json")
 INCENSE_SAVE_INTERVAL_SECONDS = 30
@@ -4997,7 +4998,7 @@ class PokéTwoNamingBot(commands.Cog):
         snapshot = self.event_helper_snapshot(guild_id, target_user_id)
         lines = snapshot.get("non_catch", [])
         content = "**Non-Catch Quests**\n" + (
-            "\n".join(f"❄️ {line}" for line in lines)
+            "\n".join(f"{VIVILLON_EMOJI} {line}" for line in lines)
             if lines else "No non-catch quests."
         )
         for action, label in (("release", "Release"), ("evolve", "Evolve")):

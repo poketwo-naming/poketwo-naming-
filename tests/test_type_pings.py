@@ -94,6 +94,7 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         sent = channel.send.await_args.kwargs
         self.assertIn("Evolve 10 pokémon (2/10)", sent["content"])
         self.assertIn("Release 11 pokémon (0/11)", sent["content"])
+        self.assertIn("<a:vivillon:1530784657400926269>", sent["content"])
         self.assertNotIn("Showdown Tasks (4/6)", sent["content"])
         self.assertIn("--lim 11", sent["content"])
         self.assertIn("--lim 8", sent["content"])
