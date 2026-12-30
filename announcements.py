@@ -13,7 +13,8 @@ UPDATE_ANNOUNCEMENT_VERSION = "2026-12-30-missingno-profile-starboard"
 UPDATE_ANNOUNCEMENT = (
     "**MissingNo update**\n"
     "• MissingNo catches now appear correctly in member profiles.\n"
-    "• Improved MissingNo detection for the Vivillon starboard, including embed formatting."
+    "• Improved MissingNo detection for the Vivillon starboard, including embed formatting.\n"
+    "• Use v!backfill to rescan recent profile history for MissingNo catches."
 )
 
 

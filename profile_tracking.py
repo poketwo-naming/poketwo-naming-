@@ -207,6 +207,12 @@ class ProfileTrackingService:
             )
             if migration.rowcount:
                 connection.execute("DELETE FROM scanned_channels")
+            migration = connection.execute(
+                "INSERT OR IGNORE INTO profile_migrations (name) VALUES (?)",
+                ("missingno_embed_parser_v2",),
+            )
+            if migration.rowcount:
+                connection.execute("DELETE FROM scanned_channels")
 
     @staticmethod
     def _message_timestamp(message) -> str:
