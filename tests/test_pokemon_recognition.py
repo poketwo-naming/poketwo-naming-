@@ -351,6 +351,17 @@ class SpawnImageRecognitionTests(unittest.TestCase):
                 for variant in (image, ImageOps.mirror(image)):
                     self.assertEqual(recognizer.recognize(variant)[0], expected)
 
+    def test_reported_pyroar_and_smearguru_spawn_images(self):
+        source = Path(__file__).parent / "fixtures" / "spawns"
+        recognizer = PokemonImageRecognizer()
+        for filename, expected in (
+            ("reported-pyroar.png", "Pyroar"),
+            ("reported-smearguru-corrected.png", "Smearguru"),
+        ):
+            with self.subTest(pokemon=expected), Image.open(source / filename) as image:
+                for variant in (image, ImageOps.mirror(image)):
+                    self.assertEqual(recognizer.recognize(variant)[0], expected)
+
     def test_reported_smearguru_and_venipede_proxy_images(self):
         source = Path(__file__).parent / "fixtures" / "spawns"
         recognizer = PokemonImageRecognizer()

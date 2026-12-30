@@ -29,10 +29,12 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 REPORTED_IMAGES = (
     ("venipede.png", "Venipede"),
     ("scyther.png", "Scyther"),
+    ("reported-pyroar.png", "Pyroar"),
     ("reported-dipplin.png", "Dipplin"),
     ("reported-alolan-meowth.png", "Alolan Meowth"),
     ("reported-smoliv.png", "Smoliv"),
     ("reported-smearguru.png", "Smearguru"),
+    ("reported-smearguru-corrected.png", "Smearguru"),
     ("reported-venipede.png", "Venipede"),
     ("reported-salandit.png", "Salandit"),
     ("reported-trevenant.png", "Trevenant"),
@@ -42,10 +44,12 @@ REPORTED_IMAGES = (
     ("reported-herdier.png", "Herdier"),
 )
 REPORTED_PIXEL_IMAGES = (
+    "reported-pyroar.png",
     "reported-dipplin.png",
     "reported-alolan-meowth.png",
     "reported-smoliv.png",
     "reported-smearguru.png",
+    "reported-smearguru-corrected.png",
     "reported-venipede.png",
     "reported-salandit.png",
     "reported-trevenant.png",

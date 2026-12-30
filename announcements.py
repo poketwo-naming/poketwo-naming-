@@ -8,12 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-30-quest-ping-controls"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-30-recognition-corrections"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Quest Helper update**\n"
-    "• Pause Pings and Stop Pings now stop Quest Helper pings immediately.\n"
-    "• Running Ev Q with the Quest Helper disabled no longer shows or replies with helper controls."
+    "**Recognition update**\n"
+    "• Added corrected recognition references for Pyroar and Smearguru.\n"
+    "• Low-confidence spawn reviews now keep Pyroar and Smearguru from being confused with Braixen or Cufant."
 )
 
 
