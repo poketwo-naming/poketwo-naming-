@@ -8,6 +8,7 @@ from discord.ext.commands.view import StringView
 
 from bot import (
     EventQuestView,
+    EventQuestCustomView,
     EventQuestReplyView,
     EventQuestCountCycleButton,
     EVENT_EVOLVE_FILTER,
@@ -273,6 +274,66 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         content, _ = self.cog.format_spawn_prediction("Rowlet", 90, 123)
 
         self.assertNotIn("<@456>", content)
+
+    async def test_event_helper_custom_view_and_block_modal(self):
+        view = EventQuestView(self.cog, self.user_id, 123)
+        container = view.children[0]
+        labels = []
+        for item in container.children:
+            if isinstance(item, discord.ui.ActionRow):
+                labels.extend(
+                    child.label
+                    for child in item.children
+                    if isinstance(child, discord.ui.Button)
+                )
+        self.assertIn("Block Pokémon", labels)
+        self.assertIn("Custom Pokémon", labels)
+        custom = EventQuestCustomView(self.cog, self.user_id, 123)
+        self.assertTrue(custom.to_components())
+
+    async def test_blocked_pokemon_suppresses_event_helper_ping(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.pokemon_species["Rowlet"] = 722
+        self.cog.pokemon_types["Rowlet"] = ["grass"]
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {
+                "catch_goals": self.cog.parse_event_catch_goals(
+                    "❄ Catch 8 grass-type Pokémon (0/8)"
+                )
+            }
+        }
+        self.cog.set_event_helper_count(123, 456, 1)
+        self.cog.toggle_event_helper(123, 456)
+        self.cog.set_event_helper_blocked(123, 456, ["Rowlet"])
+
+        owners = self.cog.event_quest_ping_owners(123, "Rowlet")
+
+        self.assertNotIn("456", owners)
+
+    async def test_custom_region_selection_limits_event_helper_ping(self):
+        self.cog.sync_global_change = Mock()
+        self.cog.pokemon_species["Rowlet"] = 722
+        self.cog.pokemon_types["Rowlet"] = ["grass"]
+        self.cog._get_pokemon_regions = Mock(return_value=["Alola"])
+        self.cog.bot_state["event_quest_snapshots"]["123"] = {
+            "456": {
+                "catch_goals": self.cog.parse_event_catch_goals(
+                    "❄ Catch 8 Pokémon from the Alola region (0/8)"
+                )
+            }
+        }
+        self.cog.set_event_helper_count(123, 456, 1)
+        self.cog.toggle_event_helper(123, 456)
+        self.cog.toggle_event_helper_custom(123, 456)
+        self.cog.set_event_helper_custom_names(
+            123, 456, "regions", "alola", ["Rowlet"]
+        )
+
+        self.assertIn("456", self.cog.event_quest_ping_owners(123, "Rowlet"))
+        self.assertNotIn(
+            "456",
+            self.cog.event_quest_ping_owners(123, "Pikachu"),
+        )
 
     async def test_disabled_helper_suppresses_region_quest_pings(self):
         self.cog.bot_state["quest_pings"]["123"] = {"456": ["Alola"]}

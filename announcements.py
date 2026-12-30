@@ -8,12 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-30-recognition-corrections"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-30-quest-pokemon-controls"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Recognition update**\n"
-    "• Added corrected recognition references for Pyroar and Smearguru.\n"
-    "• Low-confidence spawn reviews now keep Pyroar and Smearguru from being confused with Braixen or Cufant."
+    "**Quest Helper update**\n"
+    "• Added Block Pokémon and Custom Pokémon controls to v!event.\n"
+    "• Custom selections can be configured for regions, types, genders, and specific catch quests."
 )
 
 

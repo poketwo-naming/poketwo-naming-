@@ -1180,6 +1180,289 @@ class QuestPingView(discord.ui.View):
         )
 
 
+class QuestPokemonNamesModal(discord.ui.Modal):
+    """Set Pokémon names for one Quest Helper custom category."""
+
+    def __init__(
+        self,
+        view,
+        category: str,
+        category_key: str,
+        category_value: str | None = None,
+    ):
+        title = category
+        if category_value:
+            title = f"{category_value.title()} Pokémon"
+        super().__init__(title=title)
+        self.view = view
+        self.category = category_key
+        self.category_value = category_value
+        names = view.cog.event_helper_custom_settings(
+            view.guild_id,
+            view.user_id,
+        )
+        selected = []
+        if category_value:
+            selected = names.get(category_key, {}).get(category_value, [])
+        elif category_key == "pokemon":
+            selected = names.get("pokemon", [])
+        elif category_key == "generic":
+            selected = names.get("generic", [])
+        self.names = discord.ui.TextInput(
+            label="Pokémon names (comma-separated)",
+            placeholder="Pikachu, Eevee",
+            default=", ".join(selected) if selected else None,
+            required=False,
+            max_length=500,
+        )
+        self.add_item(self.names)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        raw_names = str(self.names.value or "")
+        names = []
+        for raw_name in raw_names.split(","):
+            name = raw_name.strip()
+            if not name:
+                continue
+            resolved = self.view.cog.resolve_pokemon_name(name)
+            if resolved:
+                names.append(resolved)
+        names = list(dict.fromkeys(names))
+        self.view.cog.set_event_helper_custom_names(
+            self.view.guild_id,
+            self.view.user_id,
+            self.category,
+            self.category_value,
+            names,
+        )
+        await interaction.response.edit_message(view=self.view)
+
+
+class QuestBlockPokemonModal(discord.ui.Modal, title="Quest Helper Block List"):
+    pokemon_names = discord.ui.TextInput(
+        label="Blocked Pokémon (comma-separated)",
+        placeholder="Pikachu, Eevee - leave empty to clear",
+        required=False,
+        max_length=500,
+    )
+
+    def __init__(self, owner: "EventQuestView"):
+        super().__init__()
+        self.owner = owner
+        settings = owner.cog.event_helper_custom_settings(
+            owner.guild_id,
+            owner.user_id,
+        )
+        blocked = settings.get("blocked", [])
+        self.pokemon_names.default = ", ".join(blocked) if blocked else None
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        names = []
+        for raw_name in str(self.pokemon_names.value or "").split(","):
+            name = raw_name.strip()
+            if not name:
+                continue
+            resolved = self.owner.cog.resolve_pokemon_name(name)
+            if resolved:
+                names.append(resolved)
+        self.owner.cog.set_event_helper_blocked(
+            self.owner.guild_id,
+            self.owner.user_id,
+            list(dict.fromkeys(names)),
+        )
+        self.owner.refresh_components()
+        await interaction.response.edit_message(view=self.owner)
+
+
+class EventQuestCustomView(discord.ui.LayoutView):
+    """Custom Pokémon selections for event quest catch pings."""
+
+    def __init__(self, cog, user_id: int, guild_id: int):
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.user_id = user_id
+        self.guild_id = guild_id
+        self.refresh_components()
+
+    def build_container(self) -> discord.ui.Container:
+        settings = self.cog.event_helper_custom_settings(
+            self.guild_id,
+            self.user_id,
+        )
+        enabled = bool(settings.get("enabled", False))
+        dynamic = bool(settings.get("dynamic", False))
+        container = discord.ui.Container(accent_colour=discord.Color.blurple())
+        container.add_item(
+            discord.ui.TextDisplay(
+                "## Custom Pokémon\n"
+                "Each quest uses only matching selections. Blocked Pokémon are "
+                "always excluded.\n"
+                f"**Custom Pokémon:** {'Enabled' if enabled else 'Disabled'}\n"
+                f"**Dynamic:** {'On' if dynamic else 'Off'}"
+            )
+        )
+
+        region = discord.ui.ActionRow()
+        region_select = discord.ui.Select(
+            placeholder="Choose a region quest",
+        )
+        for region_name in REGIONS:
+            region_select.add_option(
+                label=f"{region_name} Region",
+                value=region_name,
+                emoji="🌐",
+            )
+        region_select.callback = self.region_selected
+        region.add_item(region_select)
+        container.add_item(region)
+
+        types = discord.ui.ActionRow()
+        type_select = discord.ui.Select(
+            placeholder="Choose a type",
+        )
+        for type_name in TYPE_NAMES:
+            type_select.add_option(
+                label=f"{type_name.title()} Type",
+                value=type_name,
+            )
+        type_select.callback = self.type_selected
+        types.add_item(type_select)
+        container.add_item(types)
+
+        catch = discord.ui.ActionRow()
+        catch_select = discord.ui.Select(
+            placeholder="Choose another catch quest type",
+        )
+        for value, label in (
+            ("male", "Male"),
+            ("female", "Female"),
+            ("pokemon", "Specific Pokémon"),
+            ("generic", "Any Pokémon"),
+        ):
+            catch_select.add_option(label=label, value=value)
+        catch_select.callback = self.catch_selected
+        catch.add_item(catch_select)
+        container.add_item(catch)
+
+        controls = discord.ui.ActionRow()
+        enable = discord.ui.Button(
+            label="Disable Custom Pokémon" if enabled else "Enable Custom Pokémon",
+            style=discord.ButtonStyle.primary if not enabled else discord.ButtonStyle.secondary,
+        )
+        enable.callback = self.toggle_custom
+        controls.add_item(enable)
+        dynamic_button = discord.ui.Button(
+            label="Dynamic: On" if dynamic else "Dynamic: Off",
+            style=discord.ButtonStyle.secondary,
+        )
+        dynamic_button.callback = self.toggle_dynamic
+        controls.add_item(dynamic_button)
+        clear = discord.ui.Button(
+            label="Clear Selections",
+            style=discord.ButtonStyle.danger,
+        )
+        clear.callback = self.clear_selections
+        controls.add_item(clear)
+        container.add_item(controls)
+
+        navigation = discord.ui.ActionRow()
+        back = discord.ui.Button(
+            label="Quest Helper",
+            style=discord.ButtonStyle.primary,
+        )
+        back.callback = self.back
+        navigation.add_item(back)
+        container.add_item(navigation)
+        return container
+
+    def refresh_components(self) -> None:
+        self.clear_items()
+        self.add_item(self.build_container())
+
+    async def region_selected(
+        self,
+        interaction: discord.Interaction,
+    ) -> None:
+        value = interaction.data["values"][0]
+        await interaction.response.send_modal(
+            QuestPokemonNamesModal(
+                self,
+                f"{value} Region",
+                "regions",
+                value,
+            )
+        )
+
+    async def type_selected(
+        self,
+        interaction: discord.Interaction,
+    ) -> None:
+        value = interaction.data["values"][0]
+        await interaction.response.send_modal(
+            QuestPokemonNamesModal(
+                self,
+                f"{value.title()} Type",
+                "types",
+                value,
+            )
+        )
+
+    async def catch_selected(
+        self,
+        interaction: discord.Interaction,
+    ) -> None:
+        value = interaction.data["values"][0]
+        label = {
+            "male": "Male",
+            "female": "Female",
+            "pokemon": "Specific Pokémon",
+            "generic": "Any Pokémon",
+        }[value]
+        await interaction.response.send_modal(
+            QuestPokemonNamesModal(
+                self,
+                label,
+                (
+                    "genders"
+                    if value in ("male", "female")
+                    else "generic"
+                    if value == "generic"
+                    else "pokemon"
+                ),
+                value if value in ("male", "female") else None,
+            )
+        )
+
+    async def toggle_custom(self, interaction: discord.Interaction) -> None:
+        self.cog.toggle_event_helper_custom(
+            self.guild_id,
+            self.user_id,
+        )
+        self.refresh_components()
+        await interaction.response.edit_message(view=self)
+
+    async def toggle_dynamic(self, interaction: discord.Interaction) -> None:
+        self.cog.toggle_event_helper_dynamic(
+            self.guild_id,
+            self.user_id,
+        )
+        self.refresh_components()
+        await interaction.response.edit_message(view=self)
+
+    async def clear_selections(self, interaction: discord.Interaction) -> None:
+        self.cog.clear_event_helper_custom_selections(
+            self.guild_id,
+            self.user_id,
+        )
+        self.refresh_components()
+        await interaction.response.edit_message(view=self)
+
+    async def back(self, interaction: discord.Interaction) -> None:
+        await interaction.response.edit_message(
+            view=EventQuestView(self.cog, self.user_id, self.guild_id)
+        )
+
+
 class EventQuestView(discord.ui.LayoutView):
     """Controls for the Pokétwo event quest helper."""
 
@@ -1238,10 +1521,23 @@ class EventQuestView(discord.ui.LayoutView):
         container.add_item(
             discord.ui.TextDisplay(
                 "**Low Competition Mode:** Disabled\n"
-                "**Ping Scope:** Scope: Global\n"
-                "**Pokémon Pings:** Block Pokémon · Custom Pokémon"
+                "**Ping Scope:** Scope: Global"
             )
         )
+        pokemon_pings = discord.ui.ActionRow()
+        block = discord.ui.Button(
+            label="Block Pokémon",
+            style=discord.ButtonStyle.danger,
+        )
+        block.callback = self.open_block_pokemon
+        pokemon_pings.add_item(block)
+        custom = discord.ui.Button(
+            label="Custom Pokémon",
+            style=discord.ButtonStyle.primary,
+        )
+        custom.callback = self.open_custom_pokemon
+        pokemon_pings.add_item(custom)
+        container.add_item(pokemon_pings)
         if catch_goals:
             lines = []
             for goal in catch_goals:
@@ -1252,7 +1548,6 @@ class EventQuestView(discord.ui.LayoutView):
                     else f"{goal['progress']}/{goal['target']}"
                 )
                 lines.append(f"{icon} {goal['text']} · {progress}")
-            container.add_item(discord.ui.Separator())
             container.add_item(
                 discord.ui.TextDisplay(
                     "**Catch Quests:**\n" + "\n".join(lines[:10])
@@ -1309,6 +1604,20 @@ class EventQuestView(discord.ui.LayoutView):
         )
         self.refresh_components()
         await interaction.response.edit_message(view=self)
+
+    async def open_block_pokemon(self, interaction: discord.Interaction) -> None:
+        self.user_id = interaction.user.id
+        await interaction.response.send_modal(QuestBlockPokemonModal(self))
+
+    async def open_custom_pokemon(self, interaction: discord.Interaction) -> None:
+        self.user_id = interaction.user.id
+        await interaction.response.edit_message(
+            view=EventQuestCustomView(
+                self.cog,
+                interaction.user.id,
+                self.guild_id,
+            )
+        )
 
 
 class EventQuestCountCycleButton(discord.ui.Button):
@@ -4182,6 +4491,99 @@ class PokéTwoNamingBot(commands.Cog):
         )
         return guild_snapshots.get(str(user_id), {})
 
+    def event_helper_custom_settings(
+        self,
+        guild_id: int,
+        user_id: int,
+    ) -> dict:
+        settings = self.event_helper_settings(guild_id, user_id)
+        custom = settings.setdefault(
+            "custom",
+            {
+                "enabled": False,
+                "dynamic": False,
+                "blocked": [],
+                "regions": {},
+                "types": {},
+                "genders": {},
+                "pokemon": [],
+                "generic": [],
+            },
+        )
+        custom.setdefault("enabled", False)
+        custom.setdefault("dynamic", False)
+        custom.setdefault("blocked", [])
+        custom.setdefault("regions", {})
+        custom.setdefault("types", {})
+        custom.setdefault("genders", {})
+        custom.setdefault("pokemon", [])
+        custom.setdefault("generic", [])
+        return custom
+
+    def set_event_helper_blocked(
+        self,
+        guild_id: int,
+        user_id: int,
+        names: list[str],
+    ) -> None:
+        custom = self.event_helper_custom_settings(guild_id, user_id)
+        custom["blocked"] = list(dict.fromkeys(names))
+        self.save_bot_state()
+
+    def set_event_helper_custom_names(
+        self,
+        guild_id: int,
+        user_id: int,
+        category: str,
+        category_value: str | None,
+        names: list[str],
+    ) -> None:
+        custom = self.event_helper_custom_settings(guild_id, user_id)
+        if category in ("regions", "types", "genders"):
+            selections = custom.setdefault(category, {})
+            if category_value:
+                key = category_value.casefold()
+                if names:
+                    selections[key] = list(dict.fromkeys(names))
+                else:
+                    selections.pop(key, None)
+        elif category in ("pokemon", "generic"):
+            custom[category] = list(dict.fromkeys(names))
+        self.save_bot_state()
+
+    def toggle_event_helper_custom(
+        self,
+        guild_id: int,
+        user_id: int,
+    ) -> bool:
+        custom = self.event_helper_custom_settings(guild_id, user_id)
+        custom["enabled"] = not bool(custom.get("enabled", False))
+        self.save_bot_state()
+        return bool(custom["enabled"])
+
+    def toggle_event_helper_dynamic(
+        self,
+        guild_id: int,
+        user_id: int,
+    ) -> bool:
+        custom = self.event_helper_custom_settings(guild_id, user_id)
+        custom["dynamic"] = not bool(custom.get("dynamic", False))
+        self.save_bot_state()
+        return bool(custom["dynamic"])
+
+    def clear_event_helper_custom_selections(
+        self,
+        guild_id: int,
+        user_id: int,
+    ) -> None:
+        custom = self.event_helper_custom_settings(guild_id, user_id)
+        custom["regions"] = {}
+        custom["types"] = {}
+        custom["genders"] = {}
+        custom["pokemon"] = []
+        custom["generic"] = []
+        self.save_bot_state()
+
     def set_event_helper_count(
         self,
         guild_id: int,
@@ -4386,18 +4788,59 @@ class PokéTwoNamingBot(commands.Cog):
                     requirement = goal.get("requirement", {})
                     kind = requirement.get("kind")
                     value = requirement.get("value")
+                    custom = settings.get("custom", {})
+                    blocked = [
+                        str(name).casefold()
+                        for name in custom.get("blocked", [])
+                    ]
+                    custom_matches = True
+                    if pokemon_name.casefold() in blocked:
+                        matches = False
+                    else:
+                        custom_enabled = bool(custom.get("enabled", False))
+                        if custom_enabled:
+                            dynamic = bool(custom.get("dynamic", False))
+                            if kind == "region":
+                                selected = custom.get("regions", {}).get(
+                                    str(value).casefold(),
+                                    [],
+                                )
+                                custom_matches = bool(selected) and pokemon_name in selected
+                            elif kind == "type":
+                                selected = custom.get("types", {}).get(
+                                    str(value).casefold(),
+                                    [],
+                                )
+                                custom_matches = bool(selected) and pokemon_name in selected
+                            elif kind == "gender":
+                                selected = custom.get("genders", {}).get(
+                                    str(value).casefold(),
+                                    [],
+                                )
+                                custom_matches = bool(selected) and pokemon_name in selected
+                            elif kind == "pokemon":
+                                selected = custom.get("pokemon", [])
+                                custom_matches = bool(selected) and pokemon_name in selected
+                            elif kind == "generic":
+                                selected = custom.get("generic", [])
+                                custom_matches = bool(selected) and pokemon_name in selected
+                            if dynamic and not custom_matches:
+                                custom_matches = True
                     if kind == "region":
                         if pokemon_regions is None:
                             pokemon_regions = self._get_pokemon_regions(pokemon_name)
-                        matches = value in pokemon_regions
+                        base_matches = value in pokemon_regions
                     elif kind == "type":
-                        matches = value in self.pokemon_types.get(pokemon_name, [])
+                        base_matches = value in self.pokemon_types.get(pokemon_name, [])
                     elif kind == "pokemon":
-                        matches = value == pokemon_name
+                        base_matches = value == pokemon_name
                     elif kind in {"generic", "gender"}:
-                        matches = True
+                        base_matches = True
                     else:
-                        matches = False
+                        base_matches = False
+                    matches = False if pokemon_name.casefold() in blocked else (
+                        base_matches and custom_matches
+                    )
                     if matches:
                         owners.append(user_id)
                         break
