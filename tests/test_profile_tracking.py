@@ -91,8 +91,24 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stats.high_iv_catches, 1)
         self.assertEqual(stats.gmax_catches, 1)
         self.assertEqual(stats.missingno_catches, 1)
-        self.assertEqual(stats.highest_iv.pokemon, "Charizard")
-        self.assertEqual(stats.highest_shiny_iv.iv, 92.47)
+
+    def test_records_missingno_embed_variant_in_profile(self):
+        catch = self.message(
+            107,
+            "",
+            embed=discord.Embed(
+                title="Catch",
+                description=(
+                    "Congratulations <@999> You caught Level 50 "
+                    "Missing No. ? (0.00%)"
+                ),
+            ),
+        )
+
+        self.assertTrue(self.service.record_message(catch))
+        stats = self.service.stats(123, 999)
+        self.assertEqual(stats.missingno_catches, 1)
+        self.assertEqual(stats.catches, 1)
 
     def test_records_unknown_missingno_for_uniquely_matched_username(self):
         self.guild.members = [

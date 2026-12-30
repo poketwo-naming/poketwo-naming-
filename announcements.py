@@ -8,12 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-30-server-wide-search"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-30-missingno-profile-starboard"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Tracking search update**\n"
-    "• v!search now works in every channel.\n"
-    "• Searches use everyone’s server-wide shiny hunts and collections directly."
+    "**MissingNo update**\n"
+    "• MissingNo catches now appear correctly in member profiles.\n"
+    "• Improved MissingNo detection for the Vivillon starboard, including embed formatting."
 )
 
 

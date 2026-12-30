@@ -4,6 +4,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock
 
+import discord
+
 from bot import POKETWO_BOT_ID, PokéTwoNamingBot, ServerSettingsView
 from starboard import StarboardService, StarboardSettingsView, main_category, parse_catch
 
@@ -147,6 +149,22 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
         self.channels[3].send.assert_awaited_once()
         embed = self.channels[3].send.await_args.kwargs["embed"]
         self.assertIn("MissingNo. Catch Detected", embed.title)
+
+    async def test_missingno_embed_variant_uses_vivillon_post(self):
+        self.message.content = ""
+        self.message.embeds = [
+            discord.Embed(
+                title="Catch",
+                description=(
+                    "Congratulations <@999> You caught Level 50 "
+                    "Missing No. ? (0.00%)"
+                ),
+            )
+        ]
+
+        await self.service.handle(self.message)
+
+        self.channels[3].send.assert_awaited_once()
 
     async def test_plain_username_unknown_missingno_catch_uses_missingno_post(self):
         self.message.content = (

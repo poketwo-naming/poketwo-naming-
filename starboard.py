@@ -192,12 +192,19 @@ def main_category(name: str) -> str | None:
 def parse_missingno_catch(message) -> Catch | None:
     """Parse a Missingno catch from a Pokétwo confirmation message."""
     text = message_text(message)
-    match = re.search(
+    patterns = (
         r"Congratulations\s+(?:<@!?(\d+)>|@([^\s!]+))!?\.?\s*"
-        r"You caught\s+(?:an?\s+)?Level\s+(\d+|\?{3})\s+"
-        r"Missing\s*No\.?(?:\s+\?)?\s*"
-        r"\(\s*(?:IV:\s*)?(\d+(?:\.\d+)?|\?{3})%\s*\)!?",
-        text, re.IGNORECASE,
+        r"You caught\s+(?:an?\s+)?Level\s+(\d+|\?{1,3})\s+"
+        r"Missing\s*No(?:\.?\s*(?:\?+)?\.?)\s*"
+        r"\(?\s*(?:IV:\s*)?(\d+(?:\.\d+)?|\?{1,3})%\s*\)?!?",
+        r"Congratulations\s+(?:<@!?(\d+)>|@([^\s!]+))!?\.?\s*"
+        r"You caught\s+(?:an?\s+)?Level\s+(\d+|\?{1,3})\s+"
+        r"Missing\s*No(?:\.?\s*(?:\?+)?\.?)",
+    )
+    match = next(
+        (candidate for pattern in patterns
+         if (candidate := re.search(pattern, text, re.IGNORECASE))),
+        None,
     )
     if not match:
         return None
@@ -218,7 +225,8 @@ def parse_missingno_catch(message) -> Catch | None:
     return Catch(
         user_id or "", "MissingNo. ?",
         int(match.group(3)) if match.group(3).isdigit() else None,
-        match.group(4), "",
+        match.group(4) if match.lastindex and match.lastindex >= 4 and match.group(4) else "???",
+        "",
         bool(re.search(r"these colors seem unusual", text, re.IGNORECASE)),
         False,
         None,
