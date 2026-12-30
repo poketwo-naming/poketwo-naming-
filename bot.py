@@ -4420,6 +4420,44 @@ class PokéTwoNamingBot(commands.Cog):
                 tracking[kind] = pokemon_names
         return entries
 
+    def server_tracking_entries(self, guild_id: int) -> dict[str, dict[str, list[str]]]:
+        """Read all shiny hunts and collections directly from server state."""
+        entries: dict[str, dict[str, list[str]]] = {}
+        guild_hunts = self.bot_state.get("shiny_hunts", {}).get(str(guild_id), {})
+        guild_collections = self.bot_state.get("collections", {}).get(str(guild_id), {})
+
+        for user_id, hunt in guild_hunts.items():
+            if not isinstance(hunt, dict):
+                continue
+            tracking = entries.setdefault(
+                str(user_id),
+                {"shiny_hunt": [], "collection": []},
+            )
+            pokemon_name = hunt.get("pokemon")
+            if not isinstance(pokemon_name, str) or not pokemon_name:
+                continue
+            resolved = self.resolve_pokemon_name(pokemon_name)
+            if resolved is not None:
+                if hunt.get("all_forms", False):
+                    tracking["shiny_hunt"].append(f"{resolved} (all forms)")
+                else:
+                    tracking["shiny_hunt"] = [resolved]
+
+        for user_id, pokemon_names in guild_collections.items():
+            if not isinstance(pokemon_names, list):
+                continue
+            tracking = entries.setdefault(
+                str(user_id),
+                {"shiny_hunt": [], "collection": []},
+            )
+            resolved_names = []
+            for name in pokemon_names:
+                resolved = self.resolve_pokemon_name(str(name))
+                if resolved is not None:
+                    resolved_names.append(resolved)
+            tracking["collection"] = list(dict.fromkeys(resolved_names))
+        return entries
+
     def type_ping_types(
         self,
         user_id: int,
@@ -10390,19 +10428,13 @@ class PokéTwoNamingBot(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Tracking search can only be used inside a server.")
             return
-        if ctx.channel.id != SEARCH_CHANNEL_ID:
-            await ctx.send(
-                f"This command can only be used in <#{SEARCH_CHANNEL_ID}>.",
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-            return
 
         query = query.strip()
         if not query:
             await ctx.send("Usage: `v!search <pokemon|user>`")
             return
 
-        channel_entries = await self.channel_tracking_entries(ctx.channel)
+        tracking_entries = self.server_tracking_entries(ctx.guild.id)
         pokemon_name = self.resolve_pokemon_name(query)
         member = (
             None
@@ -10411,7 +10443,7 @@ class PokéTwoNamingBot(commands.Cog):
         )
         if member is not None:
             user_id = str(member.id)
-            tracking = channel_entries.get(
+            tracking = tracking_entries.get(
                 user_id,
                 {"shiny_hunt": [], "collection": []},
             )
@@ -10426,13 +10458,27 @@ class PokéTwoNamingBot(commands.Cog):
         elif pokemon_name is not None:
             hunter_ids = [
                 user_id
-                for user_id, tracking in channel_entries.items()
-                if pokemon_name in tracking["shiny_hunt"]
-                and ctx.guild.get_member(int(user_id)) is not None
+                for user_id, tracking in tracking_entries.items()
+                if ctx.guild.get_member(int(user_id)) is not None
+                and (
+                    pokemon_name in tracking["shiny_hunt"]
+                    or any(
+                        name == pokemon_name
+                        or (
+                            name.endswith(" (all forms)")
+                            and pokemon_name != "MissingNo"
+                            and (
+                                self.pokemon_species.get(name.removesuffix(" (all forms)"))
+                                == self.pokemon_species.get(pokemon_name)
+                            )
+                        )
+                        for name in tracking["shiny_hunt"]
+                    )
+                )
             ]
             owner_ids = [
                 user_id
-                for user_id, tracking in channel_entries.items()
+                for user_id, tracking in tracking_entries.items()
                 if pokemon_name in tracking["collection"]
                 and ctx.guild.get_member(int(user_id)) is not None
             ]

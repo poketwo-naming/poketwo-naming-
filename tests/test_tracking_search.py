@@ -99,13 +99,13 @@ class TrackingSearchTests(unittest.IsolatedAsyncioTestCase):
         )
         return self.ctx.send.await_args.kwargs
 
-    async def test_command_is_restricted_to_search_channel(self):
+    async def test_command_works_outside_search_channel(self):
         self.ctx.channel.id = SEARCH_CHANNEL_ID + 1
 
         await self.search("Pikachu")
 
         self.ctx.send.assert_awaited_once()
-        self.assertIn("can only be used", self.ctx.send.await_args.args[0])
+        self.assertIn("Pikachu Tracking", self.ctx.send.await_args.kwargs["embed"].title)
 
     async def test_pokemon_search_lists_hunters_and_collectors_without_pings(self):
         sent = await self.search("Alolan Meowth")
@@ -128,12 +128,12 @@ class TrackingSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("<@", embed.fields[0].value)
         self.assertNotIn("<@", embed.fields[1].value)
 
-    async def test_server_wide_tracking_is_not_included(self):
+    async def test_server_wide_collection_is_included(self):
         sent = await self.search("Raichu")
 
         self.assertEqual(
             {field.name: field.value for field in sent["embed"].fields},
-            {"Shiny hunt": "None", "Collection": "None"},
+            {"Shiny hunt": "None", "Collection": "• Alice\n• Bob"},
         )
 
     async def test_user_search_lists_shiny_hunt_and_collection(self):
@@ -144,11 +144,10 @@ class TrackingSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             {field.name: field.value for field in embed.fields},
             {
-                "Shiny hunt": "• Alolan Meowth",
-                "Collection": "• Eevee\n• Pikachu",
+                "Shiny hunt": "• Meowth (all forms)",
+                "Collection": "• Eevee\n• Pikachu\n• Raichu",
             },
         )
-        self.assertNotIn("Raichu", embed.fields[1].value)
 
     async def test_user_search_accepts_display_name(self):
         sent = await self.search("Bob")
@@ -157,10 +156,7 @@ class TrackingSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Alolan Meowth", sent["embed"].fields[1].value)
 
     async def test_latest_cleared_list_does_not_restore_older_entries(self):
-        self.channel_messages.insert(
-            0,
-            SimpleNamespace(author=self.alice, content="Collection: none"),
-        )
+        self.cog.bot_state["collections"]["123"]["101"] = []
 
         sent = await self.search("Alice")
 
