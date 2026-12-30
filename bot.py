@@ -4201,6 +4201,19 @@ class PokéTwoNamingBot(commands.Cog):
     ) -> bool:
         settings = self.event_helper_settings(guild_id, user_id)
         settings["paused"] = not bool(settings.get("paused", False))
+        if settings["paused"]:
+            temporary = settings.setdefault("temporary_additions", {})
+            guild_collections = self.bot_state.setdefault("collections", {}).setdefault(
+                str(guild_id),
+                {},
+            )
+            collection = guild_collections.setdefault(str(user_id), [])
+            for name, was_already_present in temporary.items():
+                if not was_already_present and name in collection:
+                    collection.remove(name)
+            self.sync_global_change(guild_id, user_id, "collection")
+        else:
+            self.sync_event_helper_collection(guild_id, user_id)
         self.save_bot_state()
         return bool(settings["paused"])
 
@@ -4465,6 +4478,8 @@ class PokéTwoNamingBot(commands.Cog):
         settings = self.event_helper_settings(guild_id, user_id)
         if not settings.get("enabled", False):
             return
+        if settings.get("paused", False):
+            return
         count = int(settings.get("catch_count", 0))
         if count == 0:
             return
@@ -4659,6 +4674,15 @@ class PokéTwoNamingBot(commands.Cog):
             )
             return
         user_id = source.author.id
+        guild_helpers = self.bot_state.setdefault("quest_helpers", {}).get(
+            str(message.guild.id),
+            {},
+        )
+        explicit_settings = guild_helpers.get(str(user_id))
+        helper_is_disabled = (
+            explicit_settings is not None
+            and not explicit_settings.get("enabled", False)
+        )
         catch_goals = self.parse_event_catch_goals(text)
         non_catch = []
         remaining = {"evolve": 0, "release": 0}
@@ -4689,10 +4713,11 @@ class PokéTwoNamingBot(commands.Cog):
         self.sync_event_helper_collection(message.guild.id, user_id)
 
         if send_helper:
-            await self.send_event_helper_card(
-                message,
-                target_user_id=user_id,
-            )
+            if not helper_is_disabled:
+                await self.send_event_helper_card(
+                    message,
+                    target_user_id=user_id,
+                )
         self.save_bot_state()
 
     def quest_ping_regions(
@@ -4731,12 +4756,24 @@ class PokéTwoNamingBot(commands.Cog):
                 if str(user_id).isdigit() and isinstance(selected, list)
             }
             selections = {**legacy, **selections}
+        helper_settings = (
+            self.bot_state.get("quest_helpers", {}).get(str(guild_id), {})
+            if guild_id is not None
+            else {}
+        )
         owners = [
             user_id
             for user_id, selected in selections.items()
             if isinstance(selected, list)
             and any(region in selected for region in pokemon_regions)
             and self.pings_enabled(user_id, "questping")
+            and not (
+                str(user_id) in helper_settings
+                and (
+                    not helper_settings[str(user_id)].get("enabled", False)
+                    or helper_settings[str(user_id)].get("paused", False)
+                )
+            )
         ]
         if guild_id is None:
             return owners

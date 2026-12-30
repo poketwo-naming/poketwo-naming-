@@ -41,6 +41,7 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
             "collections": {},
             "quest_helpers": {},
             "event_quest_snapshots": {},
+            "quest_pings": {},
         }
         self.cog.pokemon_types = {
             "Bulbasaur": ["grass", "poison"],
@@ -272,6 +273,38 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         content, _ = self.cog.format_spawn_prediction("Rowlet", 90, 123)
 
         self.assertNotIn("<@456>", content)
+
+    async def test_disabled_helper_suppresses_region_quest_pings(self):
+        self.cog.bot_state["quest_pings"]["123"] = {"456": ["Alola"]}
+        self.cog.toggle_event_helper(123, 456)
+        self.cog.toggle_event_helper(123, 456)
+
+        owners = self.cog.quest_ping_owners("Alolan Raichu", 123)
+
+        self.assertNotIn("456", owners)
+
+    async def test_disabled_helper_prevents_ev_q_reply(self):
+        source = SimpleNamespace(author=SimpleNamespace(id=456, bot=False))
+        channel = SimpleNamespace(send=AsyncMock())
+        message = SimpleNamespace(
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            guild=SimpleNamespace(id=123),
+            channel=channel,
+            content="",
+            embeds=[
+                discord.Embed(
+                    title="Showdown Tasks (2/6)",
+                    description="❄ Catch 8 pokémon from the Alola region (0/8)",
+                )
+            ],
+            reference=SimpleNamespace(resolved=source),
+        )
+        self.cog.toggle_event_helper(123, 456)
+        self.cog.toggle_event_helper(123, 456)
+
+        await self.cog.handle_event_quest_message(message)
+
+        channel.send.assert_not_awaited()
 
     async def test_selected_quest_count_updates_and_cleans_temporary_collection(self):
         self.cog.sync_global_change = Mock()

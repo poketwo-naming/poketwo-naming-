@@ -8,12 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-27-daycare-next-pairs"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-30-quest-ping-controls"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Daycare and recognition update**\n"
-    "• Use Next Pairs to see different daycare pairs without removing Pokémon from your box.\n"
-    "• Added the new Angel Chimecho event image as a close-match recognition reference."
+    "**Quest Helper update**\n"
+    "• Pause Pings and Stop Pings now stop Quest Helper pings immediately.\n"
+    "• Running Ev Q with the Quest Helper disabled no longer shows or replies with helper controls."
 )
 
 
