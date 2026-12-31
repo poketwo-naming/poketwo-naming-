@@ -10709,13 +10709,56 @@ class PokéTwoNamingBot(commands.Cog):
         if not guilds:
             await ctx.send("This bot is not connected to any servers.")
             return
-        lines = [
-            f"• **{discord.utils.escape_markdown(guild.name)}** — `{guild.id}`"
-            for guild in guilds
-        ]
-        await ctx.send(
-            f"Connected to **{len(guilds)}** server(s):\n" + "\n".join(lines)
-        )
+        lines = []
+        for guild in guilds:
+            name = discord.utils.escape_markdown(str(guild.name))
+            member_count = getattr(guild, "member_count", None)
+            if member_count is None:
+                member_count = len(getattr(guild, "members", []))
+            owner = getattr(guild, "owner", None)
+            owner_id = getattr(guild, "owner_id", None)
+            if owner is None and owner_id is not None:
+                get_member = getattr(guild, "get_member", None)
+                owner = get_member(owner_id) if callable(get_member) else None
+            if owner is not None:
+                owner_name = discord.utils.escape_markdown(
+                    str(getattr(owner, "display_name", None)
+                        or getattr(owner, "name", "")
+                        or f"User {owner_id}")
+                )
+                owner_value = f"{owner_name} (<@{getattr(owner, 'id', owner_id)}>)"
+            elif owner_id is not None:
+                owner_value = f"<@{owner_id}>"
+            else:
+                owner_value = "Unknown"
+            lines.append(
+                f"**{name}** ({int(member_count or 0):,} members)\n"
+                f"Owner: {owner_value}"
+            )
+
+        page_size = 20
+        page_count = max(1, (len(lines) + page_size - 1) // page_size)
+        for page_index in range(page_count):
+            page_lines = lines[
+                page_index * page_size:(page_index + 1) * page_size
+            ]
+            embed = discord.Embed(
+                title=f"Bot Servers ({len(guilds)})",
+                description=(
+                    "All servers the bot is currently in:\n\n"
+                    + "\n\n".join(page_lines)
+                ),
+                color=discord.Color.blurple(),
+            )
+            embed.set_footer(text=f"Total: {len(guilds)} server(s)")
+            if page_count > 1:
+                embed.set_footer(
+                    text=(
+                        f"Page {page_index + 1}/{page_count} | "
+                        f"Total: {len(guilds)} server(s)"
+                    )
+                )
+            await ctx.send(embed=embed)
 
     @commands.command(name="training")
     async def training_status(self, ctx):
