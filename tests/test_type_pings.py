@@ -214,6 +214,39 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
             f"`<@{POKETWO_BOT_ID}> evolve 12922 9354 9353 9349 9348`",
         )
 
+    async def test_extract_command_returns_all_plain_pokemon_codes(self):
+        source = SimpleNamespace(
+            id=999001,
+            author=SimpleNamespace(id=POKETWO_BOT_ID),
+            content="",
+            embeds=[
+                discord.Embed(
+                    title="Your pokémon",
+                    description=(
+                        "13983 Scatterbug\n11778 Scatterbug\n99851 Kakuna\n"
+                        "34260 Blipbug\n"
+                        "Showing entries 1-20 out of 982"
+                    ),
+                )
+            ],
+            components=[],
+        )
+        ctx = SimpleNamespace(
+            message=SimpleNamespace(
+                reference=SimpleNamespace(resolved=source)
+            ),
+            channel=SimpleNamespace(),
+            send=AsyncMock(),
+        )
+
+        await PokéTwoNamingBot.extract_pokemon_codes.callback(self.cog, ctx)
+
+        ctx.send.assert_awaited_once()
+        self.assertEqual(
+            ctx.send.await_args.args[0],
+            "13983 11778 99851 34260",
+        )
+
     async def test_unrelated_pokemon_list_does_not_send_evolve_command(self):
         channel = SimpleNamespace(send=AsyncMock())
         request = SimpleNamespace(

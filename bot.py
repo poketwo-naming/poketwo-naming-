@@ -294,6 +294,11 @@ COMMAND_CATALOG = (
         "Lists shiny hunters and collectors by Pokémon or by member.",
     ),
     (
+        "General",
+        "v!extract",
+        "Replies to a Pokétwo Pokémon list to extract all Pokémon codes.",
+    ),
+    (
         "Reservations",
         "v!report",
         "Replies to a Pokétwo catch announcement to report a stolen reserve.",
@@ -7715,6 +7720,45 @@ class PokéTwoNamingBot(commands.Cog):
         if message_id is None:
             return None
         return await ctx.channel.fetch_message(message_id)
+
+    @commands.command(name="extract")
+    async def extract_pokemon_codes(self, ctx):
+        """Extract Pokémon IDs from a replied-to Pokétwo Pokémon list."""
+        try:
+            source = await self.referenced_message(
+                ctx,
+                getattr(ctx.message, "reference", None),
+            )
+        except discord.HTTPException:
+            await ctx.send("❌ I could not read the replied-to Pokémon list.")
+            return
+        if source is None:
+            await ctx.send("Reply to a Pokétwo Pokémon list with `v!extract`.")
+            return
+        if getattr(source.author, "id", None) != POKETWO_BOT_ID:
+            await ctx.send("Reply to a Pokétwo Pokémon list with `v!extract`.")
+            return
+
+        text = self.event_message_text(source)
+        codes = []
+        for match in re.finditer(r"`(\d{4,8})`", text):
+            codes.append(match.group(1))
+        for match in re.finditer(
+            r"(?m)^[-*•\s]*(?:`)?(\d{4,8})(?:`)?(?=\s|$)",
+            text,
+        ):
+            codes.append(match.group(1))
+        codes = list(dict.fromkeys(codes))
+        if not codes:
+            await ctx.send("❌ I could not find any Pokémon codes in that list.")
+            return
+
+        value = " ".join(codes)
+        for start in range(0, len(value), 1900):
+            await ctx.send(
+                value[start:start + 1900],
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
 
     async def referenced_spawn_message(self, ctx, catch_message):
         """Follow a catch's reference chain until its Pokétwo spawn is found.

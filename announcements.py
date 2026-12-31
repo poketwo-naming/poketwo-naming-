@@ -8,12 +8,11 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-evolve-list-numbers"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-extract-pokemon-codes"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Quest Helper update**\n"
-    "• Evolve replies now include every Pokémon number from plain and backtick list formats.\n"
-    "• Respects the quest evolve limit when generating the evolve command."
+    "**New extract command**\n"
+    "• Reply to a Pokétwo Pokémon list with v!extract to get every Pokémon code."
 )
 
 
