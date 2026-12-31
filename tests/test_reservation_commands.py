@@ -18,6 +18,7 @@ from bot import (
     ReadyupView,
     SpecialReserveClaimView,
     ReleaseSpecialReserveView,
+    sync_special_slot_role,
 )
 
 
@@ -657,6 +658,29 @@ class ReservationCommandTests(unittest.IsolatedAsyncioTestCase):
                 for start in range(1, 101, 5)
             ),
         )
+
+    async def test_special_slot_role_is_added_and_removed_with_claims(self):
+        role = SimpleNamespace(id=1533118759911428196)
+        member = SimpleNamespace(
+            id=456,
+            roles=[],
+            add_roles=AsyncMock(),
+            remove_roles=AsyncMock(),
+        )
+        guild = SimpleNamespace(
+            id=123,
+            get_member=lambda user_id: member if user_id == 456 else None,
+            get_role=lambda role_id: role if role_id == 1533118759911428196 else None,
+        )
+        self.cog.bot_state["special_reserve_claims"] = {"123": {"1-5": "456"}}
+
+        await sync_special_slot_role(self.cog, guild, 456)
+        member.add_roles.assert_awaited_once()
+
+        member.roles = [role]
+        self.cog.bot_state["special_reserve_claims"]["123"] = {}
+        await sync_special_slot_role(self.cog, guild, 456)
+        member.remove_roles.assert_awaited_once()
 
     async def test_special_board_shows_claimants_and_pokemon(self):
         self.cog.bot_state["special_reserve_claims"] = {

@@ -66,6 +66,7 @@ FFA_ANNOUNCEMENT_CHANNEL_ID = 1531481080618680556
 FFA_ROLE_ID = 1532824522120495296
 SPECIAL_RESERVE_CHANNEL_ID = 1533109548951535779
 SPECIAL_RESERVE_CLAIM_COOLDOWN = 15
+SPECIAL_SLOT_ROLE_ID = 1533118759911428196
 
 
 class SpecialReserveGroup(TypedDict):
@@ -1911,6 +1912,44 @@ class ReserveListView(discord.ui.View):
         )
 
 
+async def sync_special_slot_role(cog, guild, user_id: int) -> None:
+    """Give or remove a member's special-slot role based on active claims."""
+    guild_id = getattr(guild, "id", None)
+    if guild_id is None:
+        return
+    claims = cog.bot_state.get("special_reserve_claims", {}).get(str(guild.id), {})
+    has_slot = any(str(claim_user_id) == str(user_id) for claim_user_id in claims.values())
+    get_member = getattr(guild, "get_member", None)
+    member = get_member(user_id) if callable(get_member) else None
+    if member is None:
+        try:
+            fetch_member = getattr(guild, "fetch_member", None)
+            if not callable(fetch_member):
+                return
+            member = await fetch_member(user_id)
+        except discord.HTTPException:
+            return
+    get_role = getattr(guild, "get_role", None)
+    role = get_role(SPECIAL_SLOT_ROLE_ID) if callable(get_role) else None
+    if role is None:
+        logging.getLogger(__name__).warning(
+            "Special slot role %s was not found in guild %s",
+            SPECIAL_SLOT_ROLE_ID,
+            guild.id,
+        )
+        return
+    if has_slot and role not in member.roles:
+        await member.add_roles(
+            role,
+            reason="Claimed a special reserve slot",
+        )
+    elif not has_slot and role in member.roles:
+        await member.remove_roles(
+            role,
+            reason="Released all special reserve slots",
+        )
+
+
 class ReleaseSpecialReserveView(discord.ui.View):
     """Persistent release control shown to a claimed special reserve user."""
 
@@ -2005,6 +2044,17 @@ class ReleaseSpecialReserveView(discord.ui.View):
             except OSError:
                 logging.getLogger(__name__).exception(
                     "Could not remove released slot message state"
+                )
+
+        guild = getattr(interaction, "guild", None)
+        if guild is None:
+            guild = getattr(getattr(interaction, "message", None), "guild", None)
+        if guild is not None:
+            try:
+                await sync_special_slot_role(self.cog, guild, self.user_id)
+            except discord.HTTPException:
+                logging.getLogger(__name__).exception(
+                    "Could not update special slot role after release"
                 )
 
         for button in self.children:
@@ -2133,7 +2183,9 @@ class SpecialReserveClaimView(discord.ui.View):
                 ephemeral=True,
             )
             return
-        guild = interaction.guild
+        guild = getattr(interaction, "guild", None)
+        if guild is None:
+            guild = getattr(getattr(interaction, "message", None), "guild", None)
         if guild is None:
             await interaction.response.send_message(
                 "❌ Special reserve slots can only be claimed in a server.",
@@ -2256,6 +2308,16 @@ class SpecialReserveClaimView(discord.ui.View):
             "channel_id": str(destination.id),
         }
         self.cog.save_bot_state()
+        try:
+            await sync_special_slot_role(
+                self.cog,
+                guild,
+                interaction.user.id,
+            )
+        except discord.HTTPException:
+            logging.getLogger(__name__).exception(
+                "Could not update special slot role after claim"
+            )
 
 
 class FFANameModal(discord.ui.Modal, title="Release a reserve"):
@@ -9201,6 +9263,14 @@ class PokéTwoNamingBot(commands.Cog):
         """Clear special reservations and disable the previous board's controls."""
         guild_id = guild.id
         guild_key = str(guild_id)
+        previous_claimants = {
+            str(user_id)
+            for user_id in (
+                self.bot_state.get("special_reserve_claims", {})
+                .get(guild_key, {})
+                .values()
+            )
+        }
         state_keys = (
             "reserves", "special_reserve_reserves", "special_reserve_claims",
             "special_reserve_active", "special_reserve_claim_cooldowns",
@@ -9246,6 +9316,33 @@ class PokéTwoNamingBot(commands.Cog):
                 else:
                     state[guild_key] = value
             raise
+        get_role = getattr(guild, "get_role", None)
+        role = get_role(SPECIAL_SLOT_ROLE_ID) if callable(get_role) else None
+        if role is not None:
+            for claimant_id in previous_claimants:
+                if not claimant_id.isdecimal():
+                    continue
+                get_member = getattr(guild, "get_member", None)
+                member = get_member(int(claimant_id)) if callable(get_member) else None
+                if member is None:
+                    try:
+                        fetch_member = getattr(guild, "fetch_member", None)
+                        if not callable(fetch_member):
+                            continue
+                        member = await fetch_member(int(claimant_id))
+                    except discord.HTTPException:
+                        continue
+                if role in member.roles:
+                    try:
+                        await member.remove_roles(
+                            role,
+                            reason="Special reserve organization ended",
+                        )
+                    except discord.HTTPException:
+                        logging.getLogger(__name__).exception(
+                            "Could not remove special slot role from %s",
+                            claimant_id,
+                        )
         for message_id, channel_id in panels.items():
             channel = guild.get_channel(int(channel_id))
             if channel is None:

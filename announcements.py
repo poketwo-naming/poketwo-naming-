@@ -8,12 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-missingno-matched-count"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-special-slot-role"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**MissingNo scan update**\n"
-    "• MissingNo rescans now report every matching catch, including catches already recorded.\n"
-    "• Scans now accept any number of channels and have no message limit unless you provide one."
+    "**Special reserve update**\n"
+    "• Members now receive the special-slot role automatically when claiming a slot.\n"
+    "• The role is removed automatically when their slot is released or the organization ends."
 )
 
 
