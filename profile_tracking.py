@@ -517,7 +517,7 @@ class ProfileTrackingService:
         *,
         start_channel_id: int | None = None,
         start_channel_ids: list[int] | None = None,
-        message_limit: int = 5_000,
+        message_limit: int | None = None,
     ) -> tuple[list[str], int]:
         """Scan a bounded amount of recent catch history for MissingNo."""
         failed_channels = []
@@ -576,7 +576,7 @@ class ProfileTrackingService:
                 return
             try:
                 async for message in channel.history(
-                    limit=max(1, min(message_limit, 100_000)),
+                    limit=None if message_limit is None else max(1, message_limit),
                     oldest_first=False,
                 ):
                     messages_scanned += 1

@@ -8165,7 +8165,7 @@ class PokéTwoNamingBot(commands.Cog):
         if not self.has_restricted_permission(ctx):
             await ctx.send("❌ You do not have permission to run a backfill.")
             return
-        message_limit = 5_000
+        message_limit = None
         start_channel = None
         parts = channel.strip().split()
         if parts and parts[-1].isdigit():
@@ -8287,7 +8287,7 @@ class PokéTwoNamingBot(commands.Cog):
         channel: str = "",
         *channel_args: str,
     ):
-        """Search a bounded number of recent messages in up to 3 channels for MissingNo."""
+        """Search up to 3 channels for MissingNo, with an optional message limit."""
         if ctx.guild is None:
             await ctx.send("❌ MissingNo backfill can only run inside a server.")
             return
@@ -8297,7 +8297,7 @@ class PokéTwoNamingBot(commands.Cog):
 
         channel_queries = [channel.strip()] if channel.strip() else []
         channel_queries.extend(arg.strip() for arg in channel_args if arg.strip())
-        message_limit = 5_000
+        message_limit = None
         if channel_queries:
             first_parts = channel_queries[-1].split()
             if len(first_parts) > 1 and first_parts[-1].isdigit():
@@ -8305,9 +8305,6 @@ class PokéTwoNamingBot(commands.Cog):
                 channel_queries[-1] = " ".join(first_parts)
         if channel_queries and channel_queries[-1].isdigit():
             message_limit = int(channel_queries.pop())
-            if not 1 <= message_limit <= 100_000:
-                await ctx.send("❌ Message limit must be from 1 to 100,000.")
-                return
         if len(channel_queries) > 3:
             await ctx.send("❌ Choose up to 3 channels per scan.")
             return
@@ -8352,7 +8349,11 @@ class PokéTwoNamingBot(commands.Cog):
         status = await ctx.send(
             "🔍 MissingNo catch scan started"
             + (" in " + ", ".join(channel.mention for channel in start_channels))
-            + f"; checking the newest {message_limit:,} messages."
+            + (
+                f"; checking the newest {message_limit:,} messages."
+                if message_limit is not None
+                else "; checking all available messages."
+            )
             + " Normal profile stats will not be changed."
         )
 
