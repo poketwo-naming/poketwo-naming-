@@ -13,7 +13,7 @@ UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-missingno-matched-count"
 UPDATE_ANNOUNCEMENT = (
     "**MissingNo scan update**\n"
     "• MissingNo rescans now report every matching catch, including catches already recorded.\n"
-    "• Three-channel scans have no message limit unless you provide one."
+    "• Scans now accept any number of channels and have no message limit unless you provide one."
 )
 
 

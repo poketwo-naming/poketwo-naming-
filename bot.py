@@ -230,7 +230,7 @@ COMMAND_CATALOG = (
     (
         "Administration",
         "v!missingnobackfill [#channel]",
-        "Safely searches the newest MissingNo messages in one channel without changing normal profile statistics. Restricted.",
+        "Safely searches as many selected channels as needed without changing normal profile statistics. Restricted.",
     ),
     (
         "General",
@@ -8287,7 +8287,7 @@ class PokéTwoNamingBot(commands.Cog):
         channel: str = "",
         *channel_args: str,
     ):
-        """Search up to 3 channels for MissingNo, with an optional message limit."""
+        """Search any number of channels for MissingNo, with an optional message limit."""
         if ctx.guild is None:
             await ctx.send("❌ MissingNo backfill can only run inside a server.")
             return
@@ -8305,9 +8305,6 @@ class PokéTwoNamingBot(commands.Cog):
                 channel_queries[-1] = " ".join(first_parts)
         if channel_queries and channel_queries[-1].isdigit():
             message_limit = int(channel_queries.pop())
-        if len(channel_queries) > 3:
-            await ctx.send("❌ Choose up to 3 channels per scan.")
-            return
         channels = {
             item.id: item
             for item in (*ctx.guild.text_channels, *ctx.guild.threads)
