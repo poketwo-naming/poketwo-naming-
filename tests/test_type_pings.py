@@ -183,6 +183,37 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIs(sent["reference"], message)
 
+    async def test_evolve_search_result_replies_with_all_plain_list_numbers(self):
+        channel = SimpleNamespace(send=AsyncMock())
+        request = SimpleNamespace(
+            author=SimpleNamespace(id=456, bot=False),
+            content=f"<@{POKETWO_BOT_ID}> p {EVENT_EVOLVE_FILTER} --lim 5",
+        )
+        message = SimpleNamespace(
+            channel=channel,
+            content="",
+            embeds=[
+                discord.Embed(
+                    title="Your pokémon",
+                    description=(
+                        "12922 Metapod\n9354 Kakuna\n9353 Kakuna\n"
+                        "9349 Metapod\n9348 Blipbug\n"
+                        "Showing entries 1-5 out of 5."
+                    ),
+                )
+            ],
+            reference=SimpleNamespace(resolved=request),
+        )
+
+        await self.cog.handle_event_evolve_list(message)
+
+        sent = channel.send.await_args.kwargs
+        self.assertEqual(
+            sent["content"],
+            f"**Evolve:**\n"
+            f"`<@{POKETWO_BOT_ID}> evolve 12922 9354 9353 9349 9348`",
+        )
+
     async def test_unrelated_pokemon_list_does_not_send_evolve_command(self):
         channel = SimpleNamespace(send=AsyncMock())
         request = SimpleNamespace(

@@ -5117,7 +5117,12 @@ class PokéTwoNamingBot(commands.Cog):
         text = self.event_message_text(message)
         if not re.search(r"(?i)\byour\s+pok[eé]mon\b", text):
             return
-        numbers = re.findall(r"(?m)^\s*`(\d+)`\s+", text)
+        numbers = re.findall(r"`(\d{3,8})`", text)
+        if not numbers:
+            numbers = re.findall(
+                r"(?<![\w])(\d{4,8})(?![\w])",
+                text,
+            )
         if not numbers:
             return
         source = await self.event_request_message(message)
