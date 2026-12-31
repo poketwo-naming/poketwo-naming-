@@ -156,6 +156,8 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         class HistoryChannel:
             id = 456
             mention = "<#456>"
+            history_limit = None
+            oldest_first = None
 
             def permissions_for(self, member):
                 return SimpleNamespace(view_channel=True, read_message_history=True)
@@ -533,18 +535,27 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
                 return SimpleNamespace(view_channel=True, read_message_history=True)
 
             async def history(self, *, limit, oldest_first):
+                self.history_limit = limit
+                self.oldest_first = oldest_first
                 yield missingno
 
+        channel = HistoryChannel()
         guild = SimpleNamespace(
             id=123,
             me=object(),
-            text_channels=[HistoryChannel()],
+            text_channels=[channel],
             threads=[],
         )
-        failed, found = await self.service.backfill_missingno(guild)
+        failed, found = await self.service.backfill_missingno(
+            guild,
+            start_channel_id=456,
+            message_limit=500,
+        )
 
         self.assertEqual(failed, [])
         self.assertEqual(found, 1)
+        self.assertEqual(channel.history_limit, 500)
+        self.assertFalse(channel.oldest_first)
         stats = self.service.stats(123, 999)
         self.assertEqual((stats.catches, stats.missingno_catches), (2, 1))
         self.assertEqual(stats.low_iv_catches, 0)

@@ -230,7 +230,7 @@ COMMAND_CATALOG = (
     (
         "Administration",
         "v!missingnobackfill [#channel]",
-        "Safely searches MissingNo catches without changing normal profile statistics. Restricted.",
+        "Safely searches the newest MissingNo messages in one channel without changing normal profile statistics. Restricted.",
     ),
     (
         "General",
@@ -8165,9 +8165,16 @@ class PokéTwoNamingBot(commands.Cog):
         if not self.has_restricted_permission(ctx):
             await ctx.send("❌ You do not have permission to run a backfill.")
             return
+        message_limit = 5_000
         start_channel = None
-        if channel.strip():
-            query = channel.strip()
+        parts = channel.strip().split()
+        if parts and parts[-1].isdigit():
+            message_limit = int(parts.pop())
+            if not 1 <= message_limit <= 100_000:
+                await ctx.send("❌ Message limit must be from 1 to 100,000.")
+                return
+        query = " ".join(parts)
+        if query:
             match = re.fullmatch(r"(?:<#(\d+)>|(\d+))", query)
             channels = {
                 item.id: item for item in (
@@ -8275,7 +8282,7 @@ class PokéTwoNamingBot(commands.Cog):
 
     @commands.command(name="missingnobackfill", aliases=["mnb"])
     async def missingno_backfill_scan(self, ctx, *, channel: str = ""):
-        """Search catch history for MissingNo without changing normal profile stats."""
+        """Search a bounded number of recent messages in one channel for MissingNo."""
         if ctx.guild is None:
             await ctx.send("❌ MissingNo backfill can only run inside a server.")
             return
@@ -8306,12 +8313,15 @@ class PokéTwoNamingBot(commands.Cog):
             if start_channel is None:
                 await ctx.send("❌ Channel not found in this server.")
                 return
+        else:
+            start_channel = ctx.channel
 
         guild_id = ctx.guild.id
         status = await ctx.send(
             "🔍 MissingNo catch scan started"
             + (f" from {start_channel.mention}" if start_channel else "")
-            + ". Normal profile stats will not be changed."
+            + f"; checking the newest {message_limit:,} messages."
+            + " Normal profile stats will not be changed."
         )
 
         async def update_progress(progress: BackfillProgress) -> None:
@@ -8335,6 +8345,7 @@ class PokéTwoNamingBot(commands.Cog):
                     await self.profile_tracking_service.backfill_missingno(
                         ctx.guild,
                         on_progress=update_progress,
+                        message_limit=message_limit,
                     )
                 )
             else:
@@ -8343,6 +8354,7 @@ class PokéTwoNamingBot(commands.Cog):
                         ctx.guild,
                         on_progress=update_progress,
                         start_channel_id=start_channel.id,
+                        message_limit=message_limit,
                     )
                 )
             result = (

@@ -515,8 +515,9 @@ class ProfileTrackingService:
         on_progress: Callable[[BackfillProgress], Awaitable[None]] | None = None,
         *,
         start_channel_id: int | None = None,
+        message_limit: int = 5_000,
     ) -> tuple[list[str], int]:
-        """Scan catch history for MissingNo without changing normal profile records."""
+        """Scan a bounded amount of recent catch history for MissingNo."""
         failed_channels = []
         channels = list(
             {channel.id: channel for channel in (
@@ -524,14 +525,13 @@ class ProfileTrackingService:
             )}.values()
         )
         if start_channel_id is not None:
-            start_index = next(
-                (index for index, channel in enumerate(channels)
-                 if channel.id == start_channel_id),
+            selected = next(
+                (channel for channel in channels if channel.id == start_channel_id),
                 None,
             )
-            if start_index is None:
+            if selected is None:
                 raise ValueError("The starting channel is not available in this server.")
-            channels = channels[start_index:]
+            channels = [selected]
 
         channels_done = 0
         messages_scanned = 0
@@ -562,10 +562,14 @@ class ProfileTrackingService:
                 continue
             try:
                 async for message in channel.history(
-                    limit=None,
-                    oldest_first=True,
+                    limit=max(1, min(message_limit, 100_000)),
+                    oldest_first=False,
                 ):
                     messages_scanned += 1
+                    text = message_text(message)
+                    if not re.search(r"missing\s*no", text, re.IGNORECASE):
+                        await report(channel)
+                        continue
                     catch = parse_missingno_catch(message)
                     if catch is None:
                         await report(channel)
