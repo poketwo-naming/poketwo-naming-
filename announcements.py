@@ -8,12 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-missingno-history"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-missingno-catch-scan"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**MissingNo history update**\n"
-    "• Use v!missingno [limit] to quickly list recent MissingNo catches without backfill.\n"
-    "• Results show the catcher, level, and date, newest first."
+    "**MissingNo catch scan**\n"
+    "• Use v!missingnobackfill [#channel] to add MissingNo catches missed by earlier scans.\n"
+    "• This dedicated scan does not change normal catches or box statistics."
 )
 
 

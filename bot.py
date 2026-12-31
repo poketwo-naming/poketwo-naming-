@@ -228,6 +228,11 @@ COMMAND_CATALOG = (
         "Imports past profile catches and box rewards. A channel argument scans only that channel. Restricted.",
     ),
     (
+        "Administration",
+        "v!missingnobackfill [#channel]",
+        "Safely searches MissingNo catches without changing normal profile statistics. Restricted.",
+    ),
+    (
         "General",
         "v!typeping",
         "Manage type pings with v!tp water fire, v!tp remove water fire, or /tp add/remove.",
@@ -8267,6 +8272,94 @@ class PokéTwoNamingBot(commands.Cog):
             await ctx.send(f"❌ Profile backfill failed: {error}")
         finally:
             self.profile_scans_in_progress.discard(guild_id)
+
+    @commands.command(name="missingnobackfill", aliases=["mnb"])
+    async def missingno_backfill_scan(self, ctx, *, channel: str = ""):
+        """Search catch history for MissingNo without changing normal profile stats."""
+        if ctx.guild is None:
+            await ctx.send("❌ MissingNo backfill can only run inside a server.")
+            return
+        if not self.has_restricted_permission(ctx):
+            await ctx.send("❌ You do not have permission to backfill MissingNo catches.")
+            return
+
+        start_channel = None
+        if channel.strip():
+            query = channel.strip()
+            match = re.fullmatch(r"(?:<#(\d+)>|(\d+))", query)
+            channels = {
+                item.id: item
+                for item in (*ctx.guild.text_channels, *ctx.guild.threads)
+            }
+            if match:
+                start_channel = channels.get(int(match.group(1) or match.group(2)))
+            else:
+                name = query.removeprefix("#").casefold()
+                matches = [
+                    item for item in channels.values()
+                    if item.name.casefold() == name
+                ]
+                if len(matches) > 1:
+                    await ctx.send("❌ Multiple channels have that name. Mention the channel instead.")
+                    return
+                start_channel = matches[0] if matches else None
+            if start_channel is None:
+                await ctx.send("❌ Channel not found in this server.")
+                return
+
+        guild_id = ctx.guild.id
+        status = await ctx.send(
+            "🔍 MissingNo catch scan started"
+            + (f" from {start_channel.mention}" if start_channel else "")
+            + ". Normal profile stats will not be changed."
+        )
+
+        async def update_progress(progress: BackfillProgress) -> None:
+            try:
+                await status.edit(content=(
+                    "🔍 **MissingNo catch scan in progress**\n"
+                    f"Current channel: {progress.channel}\n"
+                    f"Channels processed: {progress.channels_done:,}/"
+                    f"{progress.channels_total:,}\n"
+                    f"Messages scanned: {progress.messages_scanned:,}\n"
+                    f"MissingNo catches found: {progress.catches_found:,}"
+                ))
+            except discord.HTTPException:
+                logging.getLogger(__name__).exception(
+                    "Could not update MissingNo backfill progress"
+                )
+
+        try:
+            if start_channel is None:
+                failed_channels, found = (
+                    await self.profile_tracking_service.backfill_missingno(
+                        ctx.guild,
+                        on_progress=update_progress,
+                    )
+                )
+            else:
+                failed_channels, found = (
+                    await self.profile_tracking_service.backfill_missingno(
+                        ctx.guild,
+                        on_progress=update_progress,
+                        start_channel_id=start_channel.id,
+                    )
+                )
+            result = (
+                f"✅ MissingNo catch scan complete: **{found:,}** catch(es) found.\n"
+                "Normal catches and box statistics were not changed."
+            )
+            if failed_channels:
+                result += "\n⚠️ Could not read: " + ", ".join(failed_channels[:5])
+            await status.edit(content=result)
+        except (sqlite3.Error, ValueError):
+            logging.getLogger(__name__).exception(
+                "Could not scan MissingNo catches for server %s",
+                guild_id,
+            )
+            await status.edit(
+                content="❌ MissingNo catch scan failed. Check the bot logs."
+            )
 
     def update_ping_selections(
         self,

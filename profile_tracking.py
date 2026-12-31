@@ -509,6 +509,121 @@ class ProfileTrackingService:
             await report(channels[-1], force=True)
         return failed_channels
 
+    async def backfill_missingno(
+        self,
+        guild,
+        on_progress: Callable[[BackfillProgress], Awaitable[None]] | None = None,
+        *,
+        start_channel_id: int | None = None,
+    ) -> tuple[list[str], int]:
+        """Scan catch history for MissingNo without changing normal profile records."""
+        failed_channels = []
+        channels = list(
+            {channel.id: channel for channel in (
+                *guild.text_channels, *getattr(guild, "threads", ())
+            )}.values()
+        )
+        if start_channel_id is not None:
+            start_index = next(
+                (index for index, channel in enumerate(channels)
+                 if channel.id == start_channel_id),
+                None,
+            )
+            if start_index is None:
+                raise ValueError("The starting channel is not available in this server.")
+            channels = channels[start_index:]
+
+        channels_done = 0
+        messages_scanned = 0
+        missingno_found = 0
+        last_report = 0.0
+
+        async def report(channel, force=False):
+            nonlocal last_report
+            now = time.monotonic()
+            if on_progress is not None and (force or now - last_report >= 5):
+                await on_progress(BackfillProgress(
+                    channel=channel.mention,
+                    channels_done=channels_done,
+                    channels_total=len(channels),
+                    messages_scanned=messages_scanned,
+                    catches_found=missingno_found,
+                ))
+                last_report = now
+
+        guild_id = int(guild.id)
+        for channel in channels:
+            await report(channel)
+            permissions = channel.permissions_for(guild.me)
+            if not (permissions.view_channel and permissions.read_message_history):
+                failed_channels.append(channel.mention)
+                channels_done += 1
+                await report(channel)
+                continue
+            try:
+                async for message in channel.history(
+                    limit=None,
+                    oldest_first=True,
+                ):
+                    messages_scanned += 1
+                    catch = parse_missingno_catch(message)
+                    if catch is None:
+                        await report(channel)
+                        continue
+                    user_id = catch.user_id
+                    if not str(user_id).isdecimal():
+                        await report(channel)
+                        continue
+                    try:
+                        level = catch.level if catch.level is not None else 0
+                        with self._connect() as connection:
+                            connection.execute(
+                                """
+                                INSERT INTO catches (
+                                    guild_id, message_id, user_id, pokemon, level,
+                                    iv, gender, shiny, gmax, missingno, created_at
+                                )
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                ON CONFLICT (guild_id, message_id) DO UPDATE SET
+                                    user_id = excluded.user_id,
+                                    pokemon = excluded.pokemon,
+                                    level = excluded.level,
+                                    missingno = 1,
+                                    created_at = excluded.created_at
+                                """,
+                                (
+                                    guild_id,
+                                    int(message.id),
+                                    int(user_id),
+                                    "MissingNo",
+                                    level,
+                                    None,
+                                    "",
+                                    0,
+                                    0,
+                                    1,
+                                    self._message_timestamp(message),
+                                ),
+                            )
+                        missingno_found += 1
+                    except (sqlite3.Error, TypeError, ValueError, OverflowError):
+                        logging.getLogger(__name__).exception(
+                            "Could not record MissingNo catch %s",
+                            getattr(message, "id", "unknown"),
+                        )
+                    await report(channel)
+            except discord.HTTPException:
+                logging.getLogger(__name__).exception(
+                    "Could not scan MissingNo history in channel %s",
+                    channel.id,
+                )
+                failed_channels.append(channel.mention)
+            channels_done += 1
+            await report(channel)
+        if channels:
+            await report(channels[-1], force=True)
+        return failed_channels, missingno_found
+
     @staticmethod
     def _record_from_row(row) -> ProfileRecord | None:
         if row is None:

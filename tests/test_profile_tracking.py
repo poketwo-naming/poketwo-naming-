@@ -514,6 +514,42 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.service.backfill_guild.assert_not_awaited()
         self.assertIn("permission", ctx.send.await_args.args[0])
 
+    async def test_missingno_only_backfill_does_not_change_normal_catches(self):
+        normal = self.message(
+            402,
+            "Congratulations <@999>! You caught a Level 22 Pikachu (50.00%)!",
+        )
+        missingno = self.message(
+            403,
+            "Congratulations <@999>! You caught a Level 5 MissingNo (0.00%)!",
+        )
+        self.assertTrue(self.service.record_message(normal))
+
+        class HistoryChannel:
+            id = 456
+            mention = "<#456>"
+
+            def permissions_for(self, member):
+                return SimpleNamespace(view_channel=True, read_message_history=True)
+
+            async def history(self, *, limit, oldest_first):
+                yield missingno
+
+        guild = SimpleNamespace(
+            id=123,
+            me=object(),
+            text_channels=[HistoryChannel()],
+            threads=[],
+        )
+        failed, found = await self.service.backfill_missingno(guild)
+
+        self.assertEqual(failed, [])
+        self.assertEqual(found, 1)
+        stats = self.service.stats(123, 999)
+        self.assertEqual((stats.catches, stats.missingno_catches), (2, 1))
+        self.assertEqual(stats.low_iv_catches, 0)
+        self.assertEqual(stats.high_iv_catches, 0)
+
     async def test_missingno_command_lists_recent_catches_without_backfill(self):
         catch = self.message(
             401,
