@@ -561,6 +561,58 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stats.low_iv_catches, 0)
         self.assertEqual(stats.high_iv_catches, 0)
 
+    async def test_missingno_backfill_accepts_three_selected_channels(self):
+        channels = []
+        for channel_id in (456, 457, 458):
+            channel = SimpleNamespace(
+                id=channel_id,
+                name=f"rare-{channel_id}",
+                mention=f"<#{channel_id}>",
+                permissions_for=lambda member: SimpleNamespace(
+                    view_channel=True,
+                    read_message_history=True,
+                ),
+            )
+
+            async def history(*, limit, oldest_first):
+                if False:
+                    yield None
+
+            channel.history = history
+            channels.append(channel)
+        guild = SimpleNamespace(
+            id=123,
+            me=object(),
+            text_channels=channels,
+            threads=[],
+        )
+        status = SimpleNamespace(edit=AsyncMock())
+        ctx = SimpleNamespace(
+            guild=guild,
+            channel=SimpleNamespace(id=999),
+            send=AsyncMock(return_value=status),
+        )
+        service = SimpleNamespace(
+            backfill_missingno=AsyncMock(return_value=([], 0)),
+        )
+        cog = SimpleNamespace(
+            has_restricted_permission=Mock(return_value=True),
+            profile_tracking_service=service,
+        )
+
+        await PokéTwoNamingBot.missingno_backfill_scan.callback(
+            cog,
+            ctx,
+            "<#456>",
+            "<#457>",
+            "<#458>",
+            "243",
+        )
+
+        kwargs = service.backfill_missingno.await_args.kwargs
+        self.assertEqual(kwargs["start_channel_ids"], [456, 457, 458])
+        self.assertEqual(kwargs["message_limit"], 243)
+
     async def test_missingno_backfill_resolves_emoji_prefixed_channel_name(self):
         channel = SimpleNamespace(
             id=456,
@@ -593,7 +645,7 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         )
 
         kwargs = service.backfill_missingno.await_args.kwargs
-        self.assertEqual(kwargs["start_channel_id"], 456)
+        self.assertEqual(kwargs["start_channel_ids"], [456])
         self.assertEqual(kwargs["message_limit"], 243)
 
     async def test_missingno_command_lists_recent_catches_without_backfill(self):

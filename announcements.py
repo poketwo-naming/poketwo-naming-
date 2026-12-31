@@ -8,12 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-missingno-bounded-search"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-missingno-unknown-format"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**MissingNo catch scan**\n"
-    "• Use v!missingnobackfill [#channel] to add MissingNo catches missed by earlier scans.\n"
-    "• This dedicated scan does not change normal catches or box statistics."
+    "**MissingNo recognition update**\n"
+    "• Unknown-level MissingNo catches now display correctly in profiles and Vivillon starboards.\n"
+    "• Improved detection for MissingNo messages with unknown-level and unknown-IV formatting."
 )
 
 

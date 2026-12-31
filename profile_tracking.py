@@ -1,4 +1,5 @@
 """Track catch and Pokémon unboxing statistics for player profiles."""
+import asyncio
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -515,6 +516,7 @@ class ProfileTrackingService:
         on_progress: Callable[[BackfillProgress], Awaitable[None]] | None = None,
         *,
         start_channel_id: int | None = None,
+        start_channel_ids: list[int] | None = None,
         message_limit: int = 5_000,
     ) -> tuple[list[str], int]:
         """Scan a bounded amount of recent catch history for MissingNo."""
@@ -524,7 +526,17 @@ class ProfileTrackingService:
                 *guild.text_channels, *getattr(guild, "threads", ())
             )}.values()
         )
-        if start_channel_id is not None:
+        if start_channel_ids is not None:
+            channel_map = {channel.id: channel for channel in channels}
+            selected_channels = [
+                channel_map[channel_id]
+                for channel_id in start_channel_ids
+                if channel_id in channel_map
+            ]
+            if len(selected_channels) != len(set(start_channel_ids)):
+                raise ValueError("A selected channel is not available in this server.")
+            channels = selected_channels
+        elif start_channel_id is not None:
             selected = next(
                 (channel for channel in channels if channel.id == start_channel_id),
                 None,
@@ -552,14 +564,16 @@ class ProfileTrackingService:
                 last_report = now
 
         guild_id = int(guild.id)
-        for channel in channels:
+
+        async def scan_channel(channel) -> None:
+            nonlocal channels_done, messages_scanned, missingno_found
             await report(channel)
             permissions = channel.permissions_for(guild.me)
             if not (permissions.view_channel and permissions.read_message_history):
                 failed_channels.append(channel.mention)
                 channels_done += 1
                 await report(channel)
-                continue
+                return
             try:
                 async for message in channel.history(
                     limit=max(1, min(message_limit, 100_000)),
@@ -581,6 +595,14 @@ class ProfileTrackingService:
                     try:
                         level = catch.level if catch.level is not None else 0
                         with self._connect() as connection:
+                            existing = connection.execute(
+                                """
+                                SELECT missingno
+                                FROM catches
+                                WHERE guild_id = ? AND message_id = ?
+                                """,
+                                (guild_id, int(message.id)),
+                            ).fetchone()
                             connection.execute(
                                 """
                                 INSERT INTO catches (
@@ -609,7 +631,8 @@ class ProfileTrackingService:
                                     self._message_timestamp(message),
                                 ),
                             )
-                        missingno_found += 1
+                        if existing is None or int(existing[0] or 0) == 0:
+                            missingno_found += 1
                     except (sqlite3.Error, TypeError, ValueError, OverflowError):
                         logging.getLogger(__name__).exception(
                             "Could not record MissingNo catch %s",
@@ -624,6 +647,8 @@ class ProfileTrackingService:
                 failed_channels.append(channel.mention)
             channels_done += 1
             await report(channel)
+
+        await asyncio.gather(*(scan_channel(channel) for channel in channels))
         if channels:
             await report(channels[-1], force=True)
         return failed_channels, missingno_found

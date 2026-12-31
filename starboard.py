@@ -192,40 +192,49 @@ def main_category(name: str) -> str | None:
 def parse_missingno_catch(message) -> Catch | None:
     """Parse a Missingno catch from a Pokétwo confirmation message."""
     text = message_text(message)
-    patterns = (
-        r"Congratulations\s+(?:<@!?(\d+)>|@([^\s!]+))!?\.?\s*"
-        r"You caught\s+(?:an?\s+)?Level\s+(\d+|\?{1,3})\s+"
-        r"Missing\s*No(?:\.?\s*(?:\?+)?\.?)\s*"
-        r"\(?\s*(?:IV:\s*)?(\d+(?:\.\d+)?|\?{1,3})%\s*\)?!?",
-        r"Congratulations\s+(?:<@!?(\d+)>|@([^\s!]+))!?\.?\s*"
-        r"You caught\s+(?:an?\s+)?Level\s+(\d+|\?{1,3})\s+"
-        r"Missing\s*No(?:\.?\s*(?:\?+)?\.?)",
-    )
-    match = next(
-        (candidate for pattern in patterns
-         if (candidate := re.search(pattern, text, re.IGNORECASE))),
-        None,
-    )
-    if not match:
+    if not re.search(r"\bCongratulations\b", text, re.IGNORECASE):
         return None
-    user_id = match.group(1)
-    if user_id is None:
-        username = match.group(2)
+    if not re.search(r"\bYou\s+caught\b", text, re.IGNORECASE):
+        return None
+    if not re.search(r"Missing\s*No", text, re.IGNORECASE):
+        return None
+
+    mention_match = re.search(r"<@!?(\d+)>", text[: text.find("You caught")], re.IGNORECASE)
+    plain_username_match = re.search(
+        r"Congratulations\s+@([^\s!]+)",
+        text,
+        re.IGNORECASE,
+    )
+    user_id = mention_match.group(1) if mention_match else None
+    if user_id is None and plain_username_match:
+        username = plain_username_match.group(1)
         guild = getattr(message, "guild", None)
         members = getattr(guild, "members", ()) if guild is not None else ()
+        normalized_username = re.sub(r"[\s_.-]+", "", username).casefold()
         matching_ids = {
             str(member.id)
             for member in members
-            if username.casefold() in {
-                str(getattr(member, attribute, "") or "").casefold()
+            if any(
+                normalized_username
+                == re.sub(r"[\s_.-]+", "", str(getattr(member, attribute, "") or "")).casefold()
                 for attribute in ("name", "global_name", "display_name")
-            }
+            )
         }
         user_id = next(iter(matching_ids)) if len(matching_ids) == 1 else username
+    level_match = re.search(
+        r"\bLevel\s+(\d+|\?{1,3})\b",
+        text,
+        re.IGNORECASE,
+    )
+    iv_match = re.search(
+        r"(?:IV:\s*)?(\d+(?:\.\d+)?|\?{1,3})%",
+        text,
+        re.IGNORECASE,
+    )
     return Catch(
         user_id or "", "MissingNo. ?",
-        int(match.group(3)) if match.group(3).isdigit() else None,
-        match.group(4) if match.lastindex and match.lastindex >= 4 and match.group(4) else "???",
+        int(level_match.group(1)) if level_match and level_match.group(1).isdigit() else None,
+        iv_match.group(1) if iv_match else "???",
         "",
         bool(re.search(r"these colors seem unusual", text, re.IGNORECASE)),
         False,

@@ -8281,8 +8281,13 @@ class PokéTwoNamingBot(commands.Cog):
             self.profile_scans_in_progress.discard(guild_id)
 
     @commands.command(name="missingnobackfill", aliases=["mnb"])
-    async def missingno_backfill_scan(self, ctx, *, channel: str = ""):
-        """Search a bounded number of recent messages in one channel for MissingNo."""
+    async def missingno_backfill_scan(
+        self,
+        ctx,
+        channel: str = "",
+        *channel_args: str,
+    ):
+        """Search a bounded number of recent messages in up to 3 channels for MissingNo."""
         if ctx.guild is None:
             await ctx.send("❌ MissingNo backfill can only run inside a server.")
             return
@@ -8290,23 +8295,31 @@ class PokéTwoNamingBot(commands.Cog):
             await ctx.send("❌ You do not have permission to backfill MissingNo catches.")
             return
 
-        start_channel = None
-        parts = channel.strip().split()
+        channel_queries = [channel.strip()] if channel.strip() else []
+        channel_queries.extend(arg.strip() for arg in channel_args if arg.strip())
         message_limit = 5_000
-        if parts and parts[-1].isdigit():
-            message_limit = int(parts.pop())
+        if channel_queries:
+            first_parts = channel_queries[-1].split()
+            if len(first_parts) > 1 and first_parts[-1].isdigit():
+                message_limit = int(first_parts.pop())
+                channel_queries[-1] = " ".join(first_parts)
+        if channel_queries and channel_queries[-1].isdigit():
+            message_limit = int(channel_queries.pop())
             if not 1 <= message_limit <= 100_000:
                 await ctx.send("❌ Message limit must be from 1 to 100,000.")
                 return
-        query = " ".join(parts).strip()
+        if len(channel_queries) > 3:
+            await ctx.send("❌ Choose up to 3 channels per scan.")
+            return
         channels = {
             item.id: item
             for item in (*ctx.guild.text_channels, *ctx.guild.threads)
         }
-        if query:
+        start_channels = []
+        for query in channel_queries:
             match = re.fullmatch(r"(?:<#(\d+)>|(\d+))", query)
             if match:
-                start_channel = channels.get(int(match.group(1) or match.group(2)))
+                resolved = channels.get(int(match.group(1) or match.group(2)))
             else:
                 def normalized_name(value: str) -> str:
                     return re.sub(
@@ -8315,7 +8328,6 @@ class PokéTwoNamingBot(commands.Cog):
                         value.casefold(),
                         flags=re.UNICODE,
                     ).replace("_", "")
-
                 name = normalized_name(query.removeprefix("#"))
                 matches = []
                 for item in channels.values():
@@ -8328,17 +8340,18 @@ class PokéTwoNamingBot(commands.Cog):
                         "Mention the channel instead."
                     )
                     return
-                start_channel = matches[0] if matches else None
-            if start_channel is None:
+                resolved = matches[0] if matches else None
+            if resolved is None:
                 await ctx.send("❌ Channel not found in this server.")
                 return
-        else:
-            start_channel = ctx.channel
+            start_channels.append(resolved)
+        if not start_channels:
+            start_channels = [ctx.channel]
 
         guild_id = ctx.guild.id
         status = await ctx.send(
             "🔍 MissingNo catch scan started"
-            + (f" from {start_channel.mention}" if start_channel else "")
+            + (" in " + ", ".join(channel.mention for channel in start_channels))
             + f"; checking the newest {message_limit:,} messages."
             + " Normal profile stats will not be changed."
         )
@@ -8359,23 +8372,14 @@ class PokéTwoNamingBot(commands.Cog):
                 )
 
         try:
-            if start_channel is None:
-                failed_channels, found = (
-                    await self.profile_tracking_service.backfill_missingno(
-                        ctx.guild,
-                        on_progress=update_progress,
-                        message_limit=message_limit,
-                    )
+            failed_channels, found = (
+                await self.profile_tracking_service.backfill_missingno(
+                    ctx.guild,
+                    on_progress=update_progress,
+                    start_channel_ids=[channel.id for channel in start_channels],
+                    message_limit=message_limit,
                 )
-            else:
-                failed_channels, found = (
-                    await self.profile_tracking_service.backfill_missingno(
-                        ctx.guild,
-                        on_progress=update_progress,
-                        start_channel_id=start_channel.id,
-                        message_limit=message_limit,
-                    )
-                )
+            )
             result = (
                 f"✅ MissingNo catch scan complete: **{found:,}** catch(es) found.\n"
                 "Normal catches and box statistics were not changed."

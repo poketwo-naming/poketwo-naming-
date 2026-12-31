@@ -141,6 +141,19 @@ class StarboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**Level:** ???", embed.description)
         self.assertIn("**IV:** ???", embed.description)
 
+    async def test_exact_unknown_missingno_format_uses_vivillon_post(self):
+        self.message.content = (
+            "Congratulations <@999>! You caught a Level ??? "
+            "MissingNo.![:unknown:](https://cdn.discordapp.com/emojis/1207995667788726272.webp) "
+            "(???%)!"
+        )
+        await self.service.handle(self.message)
+        self.channels[3].send.assert_awaited_once()
+        embed = self.channels[3].send.await_args.kwargs["embed"]
+        self.assertIn("MissingNo. Catch Detected", embed.title)
+        self.assertIn("**Level:** ???", embed.description)
+        self.assertIn("**IV:** ???", embed.description)
+
     async def test_missingno_with_no_article_or_exclamation_uses_missingno_post(self):
         self.message.content = (
             "Congratulations <@999> You caught Level ??? Missing No. ? (???%)"
