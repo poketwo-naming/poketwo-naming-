@@ -5238,24 +5238,12 @@ class PokéTwoNamingBot(commands.Cog):
                 if str(user_id).isdigit() and isinstance(selected, list)
             }
             selections = {**legacy, **selections}
-        helper_settings = (
-            self.bot_state.get("quest_helpers", {}).get(str(guild_id), {})
-            if guild_id is not None
-            else {}
-        )
         owners = [
             user_id
             for user_id, selected in selections.items()
             if isinstance(selected, list)
             and any(region in selected for region in pokemon_regions)
             and self.pings_enabled(user_id, "questping")
-            and not (
-                str(user_id) in helper_settings
-                and (
-                    not helper_settings[str(user_id)].get("enabled", False)
-                    or helper_settings[str(user_id)].get("paused", False)
-                )
-            )
         ]
         if guild_id is None:
             return owners

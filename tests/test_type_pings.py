@@ -336,14 +336,14 @@ class TypePingTests(unittest.IsolatedAsyncioTestCase):
             self.cog.event_quest_ping_owners(123, "Pikachu"),
         )
 
-    async def test_disabled_helper_suppresses_region_quest_pings(self):
+    async def test_disabled_helper_does_not_suppress_region_quest_pings(self):
         self.cog.bot_state["quest_pings"]["123"] = {"456": ["Alola"]}
         self.cog.toggle_event_helper(123, 456)
         self.cog.toggle_event_helper(123, 456)
 
         owners = self.cog.quest_ping_owners("Alolan Raichu", 123)
 
-        self.assertNotIn("456", owners)
+        self.assertIn("456", owners)
 
     async def test_disabled_helper_prevents_ev_q_reply(self):
         source = SimpleNamespace(author=SimpleNamespace(id=456, bot=False))
