@@ -10736,8 +10736,9 @@ class PokéTwoNamingBot(commands.Cog):
                 f"Owner: {owner_value}"
             )
 
-        page_size = 20
+        page_size = 6
         page_count = max(1, (len(lines) + page_size - 1) // page_size)
+        embeds = []
         for page_index in range(page_count):
             page_lines = lines[
                 page_index * page_size:(page_index + 1) * page_size
@@ -10750,15 +10751,21 @@ class PokéTwoNamingBot(commands.Cog):
                 ),
                 color=discord.Color.blurple(),
             )
-            embed.set_footer(text=f"Total: {len(guilds)} server(s)")
-            if page_count > 1:
-                embed.set_footer(
-                    text=(
-                        f"Page {page_index + 1}/{page_count} | "
-                        f"Total: {len(guilds)} server(s)"
-                    )
+            embed.set_footer(
+                text=(
+                    f"Page {page_index + 1}/{page_count} | "
+                    f"Total: {len(guilds)} server(s)"
                 )
-            await ctx.send(embed=embed)
+            )
+            embeds.append(embed)
+        await ctx.send(
+            embed=embeds[0],
+            view=(
+                ReserveListView(ctx.author.id, embeds)
+                if len(embeds) > 1
+                else None
+            ),
+        )
 
     @commands.command(name="training")
     async def training_status(self, ctx):

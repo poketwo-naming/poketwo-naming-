@@ -12,7 +12,8 @@ UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-server-list-details"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
     "**Server list update**\n"
-    "• v!servers now displays each server's owner and member count in an embed."
+    "• v!servers now displays each server's owner and member count in an embed.\n"
+    "• Server lists show 6 entries per page with Previous and Next buttons."
 )
 
 
