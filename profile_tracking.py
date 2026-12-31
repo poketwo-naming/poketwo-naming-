@@ -595,14 +595,6 @@ class ProfileTrackingService:
                     try:
                         level = catch.level if catch.level is not None else 0
                         with self._connect() as connection:
-                            existing = connection.execute(
-                                """
-                                SELECT missingno
-                                FROM catches
-                                WHERE guild_id = ? AND message_id = ?
-                                """,
-                                (guild_id, int(message.id)),
-                            ).fetchone()
                             connection.execute(
                                 """
                                 INSERT INTO catches (
@@ -631,8 +623,7 @@ class ProfileTrackingService:
                                     self._message_timestamp(message),
                                 ),
                             )
-                        if existing is None or int(existing[0] or 0) == 0:
-                            missingno_found += 1
+                        missingno_found += 1
                     except (sqlite3.Error, TypeError, ValueError, OverflowError):
                         logging.getLogger(__name__).exception(
                             "Could not record MissingNo catch %s",

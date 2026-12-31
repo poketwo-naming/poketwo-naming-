@@ -8381,7 +8381,7 @@ class PokéTwoNamingBot(commands.Cog):
                 )
             )
             result = (
-                f"✅ MissingNo catch scan complete: **{found:,}** catch(es) found.\n"
+                f"✅ MissingNo catch scan complete: **{found:,}** catch(es) matched.\n"
                 "Normal catches and box statistics were not changed."
             )
             if failed_channels:

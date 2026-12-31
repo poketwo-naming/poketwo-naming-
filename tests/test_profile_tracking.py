@@ -561,6 +561,41 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stats.low_iv_catches, 0)
         self.assertEqual(stats.high_iv_catches, 0)
 
+    async def test_missingno_rescan_reports_already_recorded_match(self):
+        missingno = self.message(
+            404,
+            "Congratulations <@999>! You caught a Level ??? "
+            "MissingNo.![:unknown:](https://cdn.discordapp.com/emojis/1207995667788726272.webp) "
+            "(???%)!",
+        )
+        self.assertTrue(self.service.record_message(missingno))
+
+        class HistoryChannel:
+            id = 456
+            mention = "<#456>"
+
+            def permissions_for(self, member):
+                return SimpleNamespace(view_channel=True, read_message_history=True)
+
+            async def history(self, *, limit, oldest_first):
+                yield missingno
+
+        guild = SimpleNamespace(
+            id=123,
+            me=object(),
+            text_channels=[HistoryChannel()],
+            threads=[],
+        )
+        failed, found = await self.service.backfill_missingno(
+            guild,
+            start_channel_id=456,
+            message_limit=500,
+        )
+
+        self.assertEqual(failed, [])
+        self.assertEqual(found, 1)
+        self.assertEqual(self.service.stats(123, 999).missingno_catches, 1)
+
     async def test_missingno_backfill_accepts_three_selected_channels(self):
         channels = []
         for channel_id in (456, 457, 458):
