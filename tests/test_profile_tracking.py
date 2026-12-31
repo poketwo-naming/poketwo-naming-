@@ -514,6 +514,26 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.service.backfill_guild.assert_not_awaited()
         self.assertIn("permission", ctx.send.await_args.args[0])
 
+    async def test_missingno_command_lists_recent_catches_without_backfill(self):
+        catch = self.message(
+            401,
+            "Congratulations <@999>! You caught a Level 5 MissingNo (0.00%)!",
+        )
+        self.assertTrue(self.service.record_message(catch))
+        ctx = SimpleNamespace(
+            guild=self.guild,
+            send=AsyncMock(),
+        )
+        cog = SimpleNamespace(profile_tracking_service=self.service)
+
+        await PokéTwoNamingBot.recent_missingno.callback(cog, ctx, 10)
+
+        sent = ctx.send.await_args.kwargs
+        embed = sent["embed"]
+        self.assertEqual(embed.title, "Recent MissingNo Catches (1)")
+        self.assertIn("<@999>", embed.description)
+        self.assertIn("Level 5", embed.description)
+
     async def test_new_catch_is_recorded_by_poketwo_message_listener(self):
         catch = self.message(
             400,

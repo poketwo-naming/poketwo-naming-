@@ -8,12 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-continuing-backfill"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-missingno-history"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Backfill update**\n"
-    "• v!backfill #channel starts at that channel and continues through every remaining channel/thread.\n"
-    "• Use v!backfill to scan all accessible server history."
+    "**MissingNo history update**\n"
+    "• Use v!missingno [limit] to quickly list recent MissingNo catches without backfill.\n"
+    "• Results show the catcher, level, and date, newest first."
 )
 
 

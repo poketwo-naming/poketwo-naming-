@@ -629,3 +629,29 @@ class ProfileTrackingService:
                 order="ASC",
             ),
         )
+
+    def recent_missingno_catches(
+        self,
+        guild_id: int,
+        limit: int = 10,
+    ) -> list[tuple[int, int | None, str]]:
+        """Return recent MissingNo catches for a server."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT user_id, level, created_at
+                FROM catches
+                WHERE guild_id = ? AND missingno = 1
+                ORDER BY message_id DESC
+                LIMIT ?
+                """,
+                (guild_id, max(1, min(limit, 25))),
+            ).fetchall()
+        return [
+            (
+                int(row[0]),
+                int(row[1]) if row[1] is not None else None,
+                str(row[2]),
+            )
+            for row in rows
+        ]

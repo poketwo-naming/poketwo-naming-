@@ -218,6 +218,11 @@ COMMAND_CATALOG = (
         "Shows catch, IV, shiny, Gigantamax, MissingNo, and shiny box stats.",
     ),
     (
+        "General",
+        "v!missingno [limit]",
+        "Lists recent MissingNo catches recorded by the bot.",
+    ),
+    (
         "Administration",
         "v!backfill [#channel]",
         "Imports past profile catches and box rewards. A channel argument scans only that channel. Restricted.",
@@ -8059,6 +8064,49 @@ class PokéTwoNamingBot(commands.Cog):
     async def ping(self, ctx):
         """Check if the bot is responsive"""
         await ctx.send(f"Pong! {self.bot.latency * 1000:.2f}ms")
+
+    @commands.command(name="missingno", aliases=["mno"])
+    async def recent_missingno(self, ctx, limit: int = 10):
+        """List recent MissingNo catches recorded for this server."""
+        if ctx.guild is None:
+            await ctx.send("❌ MissingNo history can only be viewed inside a server.")
+            return
+        if not 1 <= limit <= 25:
+            await ctx.send("❌ Choose a limit from 1 to 25.")
+            return
+        try:
+            catches = self.profile_tracking_service.recent_missingno_catches(
+                ctx.guild.id,
+                limit,
+            )
+        except sqlite3.Error:
+            logging.getLogger(__name__).exception(
+                "Could not load MissingNo history for server %s",
+                ctx.guild.id,
+            )
+            await ctx.send("❌ I could not load MissingNo history.")
+            return
+        if not catches:
+            await ctx.send("No recorded MissingNo catches found.")
+            return
+
+        lines = []
+        for user_id, level, created_at in catches:
+            level_text = str(level) if level is not None else "???"
+            date_text = created_at[:10] if created_at else "Unknown date"
+            lines.append(
+                f"• <@{user_id}> — Level {level_text} — {date_text}"
+            )
+        embed = discord.Embed(
+            title=f"Recent MissingNo Catches ({len(catches)})",
+            description="\n".join(lines),
+            color=discord.Color.red(),
+        )
+        embed.set_footer(text="Newest catches first")
+        await ctx.send(
+            embed=embed,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
 
     @commands.command(name="profile")
     async def profile(self, ctx, member: discord.Member | None = None):
