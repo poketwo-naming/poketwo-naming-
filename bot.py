@@ -8150,7 +8150,7 @@ class PokéTwoNamingBot(commands.Cog):
                 "🔄 Profile backfill started"
                 + (f" from {start_channel.mention}" if start_channel else "")
                 + (
-                    "; scanning only this channel and forcing a rescan."
+                    "; scanning this channel and every remaining channel/thread."
                     if start_channel
                     else "; scanning accessible channels and active threads; this may take a while."
                 )
@@ -8182,7 +8182,6 @@ class PokéTwoNamingBot(commands.Cog):
                 failed_channels = await self.profile_tracking_service.backfill_guild(
                     ctx.guild, on_progress=update_progress,
                     start_channel_id=start_channel.id,
-                    force=True,
                 )
             if latest_progress is not None:
                 try:

@@ -293,7 +293,7 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.service.backfill_guild(guild), ["<#456>"])
         self.assertFalse(self.service.channel_scanned(123, 456))
 
-    async def test_backfill_selected_channel_only_and_skips_completed(self):
+    async def test_backfill_starts_at_selected_channel_and_continues(self):
         catch = self.message(
             300, "Congratulations <@999>! You caught a Level 22 Pikachu (50.00%)!"
         )
@@ -327,46 +327,11 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         ), [])
         self.assertEqual(
             [before.calls, selected.calls, completed.calls, after.calls],
-            [0, 1, 0, 0],
+            [0, 1, 0, 1],
         )
         self.assertEqual(self.service.stats(123, 999).catches, 1)
         final = progress.await_args.args[0]
-        self.assertEqual((final.channels_done, final.channels_total), (1, 1))
-
-    async def test_force_backfill_rescans_already_completed_selected_channel(self):
-        class HistoryChannel:
-            id = 456
-            mention = "<#456>"
-            calls = 0
-
-            def permissions_for(self, member):
-                return SimpleNamespace(view_channel=True, read_message_history=True)
-
-            async def history(self, *, limit, oldest_first):
-                self.calls += 1
-                yield self.message
-
-        channel = HistoryChannel()
-        channel.message = self.message(
-            301,
-            "Congratulations <@999>! You caught a Level 5 MissingNo (0.00%)!",
-        )
-        guild = SimpleNamespace(
-            id=123,
-            me=object(),
-            text_channels=[channel],
-            threads=[],
-        )
-        self.service.mark_channel_scanned(123, 456)
-
-        await self.service.backfill_guild(
-            guild,
-            start_channel_id=456,
-            force=True,
-        )
-
-        self.assertEqual(channel.calls, 1)
-        self.assertEqual(self.service.stats(123, 999).missingno_catches, 1)
+        self.assertEqual((final.channels_done, final.channels_total), (3, 3))
 
     async def test_backfill_rejects_unknown_start_channel(self):
         guild = SimpleNamespace(id=123, text_channels=[], threads=[])
@@ -516,9 +481,6 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(
             self.service.backfill_guild.await_args.kwargs["start_channel_id"], 456
-        )
-        self.assertTrue(
-            self.service.backfill_guild.await_args.kwargs["force"]
         )
         self.assertIn("<#456>", ctx.send.await_args_list[0].args[0])
 
