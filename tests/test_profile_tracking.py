@@ -561,6 +561,41 @@ class ProfileTrackingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stats.low_iv_catches, 0)
         self.assertEqual(stats.high_iv_catches, 0)
 
+    async def test_missingno_backfill_resolves_emoji_prefixed_channel_name(self):
+        channel = SimpleNamespace(
+            id=456,
+            name="💥・rare",
+            mention="<#456>",
+        )
+        guild = SimpleNamespace(
+            id=123,
+            text_channels=[channel],
+            threads=[],
+        )
+        status = SimpleNamespace(edit=AsyncMock())
+        ctx = SimpleNamespace(
+            guild=guild,
+            channel=SimpleNamespace(id=999),
+            send=AsyncMock(return_value=status),
+        )
+        service = SimpleNamespace(
+            backfill_missingno=AsyncMock(return_value=([], 0)),
+        )
+        cog = SimpleNamespace(
+            has_restricted_permission=Mock(return_value=True),
+            profile_tracking_service=service,
+        )
+
+        await PokéTwoNamingBot.missingno_backfill_scan.callback(
+            cog,
+            ctx,
+            channel="#💥 rare 243",
+        )
+
+        kwargs = service.backfill_missingno.await_args.kwargs
+        self.assertEqual(kwargs["start_channel_id"], 456)
+        self.assertEqual(kwargs["message_limit"], 243)
+
     async def test_missingno_command_lists_recent_catches_without_backfill(self):
         catch = self.message(
             401,

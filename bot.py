@@ -8173,7 +8173,7 @@ class PokéTwoNamingBot(commands.Cog):
             if not 1 <= message_limit <= 100_000:
                 await ctx.send("❌ Message limit must be from 1 to 100,000.")
                 return
-        query = " ".join(parts)
+        query = " ".join(parts).strip()
         if query:
             match = re.fullmatch(r"(?:<#(\d+)>|(\d+))", query)
             channels = {
@@ -8291,23 +8291,42 @@ class PokéTwoNamingBot(commands.Cog):
             return
 
         start_channel = None
-        if channel.strip():
-            query = channel.strip()
+        parts = channel.strip().split()
+        message_limit = 5_000
+        if parts and parts[-1].isdigit():
+            message_limit = int(parts.pop())
+            if not 1 <= message_limit <= 100_000:
+                await ctx.send("❌ Message limit must be from 1 to 100,000.")
+                return
+        query = " ".join(parts).strip()
+        channels = {
+            item.id: item
+            for item in (*ctx.guild.text_channels, *ctx.guild.threads)
+        }
+        if query:
             match = re.fullmatch(r"(?:<#(\d+)>|(\d+))", query)
-            channels = {
-                item.id: item
-                for item in (*ctx.guild.text_channels, *ctx.guild.threads)
-            }
             if match:
                 start_channel = channels.get(int(match.group(1) or match.group(2)))
             else:
-                name = query.removeprefix("#").casefold()
-                matches = [
-                    item for item in channels.values()
-                    if item.name.casefold() == name
-                ]
+                def normalized_name(value: str) -> str:
+                    return re.sub(
+                        r"[^\w]",
+                        "",
+                        value.casefold(),
+                        flags=re.UNICODE,
+                    ).replace("_", "")
+
+                name = normalized_name(query.removeprefix("#"))
+                matches = []
+                for item in channels.values():
+                    item_name = normalized_name(str(item.name))
+                    if item_name == name or (name and item_name.endswith(name)):
+                        matches.append(item)
                 if len(matches) > 1:
-                    await ctx.send("❌ Multiple channels have that name. Mention the channel instead.")
+                    await ctx.send(
+                        "❌ Multiple channels match that name. "
+                        "Mention the channel instead."
+                    )
                     return
                 start_channel = matches[0] if matches else None
             if start_channel is None:
