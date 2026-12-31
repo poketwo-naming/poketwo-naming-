@@ -220,7 +220,7 @@ COMMAND_CATALOG = (
     (
         "Administration",
         "v!backfill [#channel]",
-        "Imports past profile catches and box rewards, optionally starting at a channel. Restricted.",
+        "Imports past profile catches and box rewards. A channel argument scans only that channel. Restricted.",
     ),
     (
         "General",
@@ -8149,7 +8149,11 @@ class PokéTwoNamingBot(commands.Cog):
             status = await ctx.send(
                 "🔄 Profile backfill started"
                 + (f" from {start_channel.mention}" if start_channel else "")
-                + ". Scanning accessible channels and active threads; this may take a while."
+                + (
+                    "; scanning only this channel and forcing a rescan."
+                    if start_channel
+                    else "; scanning accessible channels and active threads; this may take a while."
+                )
             )
             latest_progress: BackfillProgress | None = None
 
@@ -8178,6 +8182,7 @@ class PokéTwoNamingBot(commands.Cog):
                 failed_channels = await self.profile_tracking_service.backfill_guild(
                     ctx.guild, on_progress=update_progress,
                     start_channel_id=start_channel.id,
+                    force=True,
                 )
             if latest_progress is not None:
                 try:

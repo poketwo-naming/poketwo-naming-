@@ -8,12 +8,12 @@ ANNOUNCEMENT_ROLE_ID = 1574502724370825286
 ANNOUNCEMENT_STATE_KEY = "automatic_update_announcement"
 ANNOUNCEMENT_VERSION_KEY = "automatic_update_announcement_version"
 PENDING_MESSAGE_STATE_KEY = "automatic_update_pending_message"
-UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-server-list-details"
+UPDATE_ANNOUNCEMENT_VERSION = "2026-12-31-targeted-backfill"
 # Replace this summary for each update instead of appending previous updates.
 UPDATE_ANNOUNCEMENT = (
-    "**Server list update**\n"
-    "• v!servers now displays each server's owner and member count in an embed.\n"
-    "• Server lists show 6 entries per page with Previous and Next buttons."
+    "**Backfill update**\n"
+    "• v!backfill #channel now scans only that channel instead of continuing across every later channel.\n"
+    "• Channel backfills force a rescan so MissingNo catches can be recovered faster."
 )
 
 
